@@ -202,10 +202,9 @@ final class Capture {
   let writer = Writer()
 
   func start(processes: [AudioObjectID], exclude: Bool, outputUID: String) -> Bool {
-    let list = processes.map { NSNumber(value: $0) }
-    let desc = exclude ? CATapDescription(stereoGlobalTapButExcludeProcesses: list) : CATapDescription(stereoMixdownOfProcesses: list)
+    let desc = exclude ? CATapDescription(stereoGlobalTapButExcludeProcesses: processes) : CATapDescription(stereoMixdownOfProcesses: processes)
     desc.uuid = UUID()
-    desc.muteBehavior = .unmuted
+    desc.muteBehavior = CATapMuteBehavior.unmuted
     var tap = UNKNOWN
     var err = AudioHardwareCreateProcessTap(desc, &tap)
     guard err == noErr else {
