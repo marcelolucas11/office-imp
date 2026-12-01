@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import branding from '../branding.json';
 import { MacUpdater } from './mac-updater';
+import { startScreenAudio, stopScreenAudio } from './screen-audio';
 import { trayIcon } from './tray-icon';
 
 declare const __MAC_SIGNED__: boolean;
@@ -208,14 +209,29 @@ function setupPermissions() {
       desktopCapturer
         .getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })
         .then((sources) => pickSource(sources))
-        .then((source) => {
+        .then(async (source) => {
           if (!source) return deny();
-          callback({ video: source, ...(process.platform === 'win32' && request.audioRequested ? { audio: 'loopback' as const } : {}) });
+          if (!request.audioRequested) return callback({ video: source });
+          // som junto com a tela: janela → só o som daquele programa; tela inteira → todo o som do
+          // computador, menos o do próprio app (veja screen-audio.ts). Ele chega à página por outro canal.
+          const r = await startScreenAudio(source.id, request.frame ?? win?.webContents.mainFrame);
+          if (r.ok) return callback({ video: source });
+          // Windows antigo (sem captura por programa): todo o som do PC, como antes
+          if (process.platform === 'win32' && r.reason !== 'self') return callback({ video: source, audio: 'loopback' });
+          if (r.reason === 'unsupported') pageNotice(request.frame, 'screen-audio-old-os');
+          callback({ video: source });
         })
         .catch(deny);
     },
-    { useSystemPicker: true },
+    // sem o seletor do sistema (macOS 15+): o nosso diz qual janela foi escolhida, para mandar só o som dela
   );
+}
+
+/** Aviso para a página que pediu o compartilhamento (ela mostra a mensagem). */
+function pageNotice(frame: Electron.WebFrameMain | null | undefined, code: string) {
+  try {
+    (frame ?? win?.webContents.mainFrame)?.send('notice', code);
+  } catch {}
 }
 
 /** Janela para escolher a tela ou a janela a compartilhar. */
@@ -928,6 +944,8 @@ function setupIpc() {
     n.show();
   });
   ipcMain.on('change-server', (e) => fromApp(e) && showLocal('change'));
+  // a página parou o compartilhamento de tela: encerra a captura do som
+  ipcMain.on('screen-audio-stop', (e) => fromApp(e) && stopScreenAudio());
   // só as páginas locais do app (tela offline) podem trocar o endereço do servidor
   ipcMain.on('local:retry', (e) => fromLocalPage(e) && loadServer());
   ipcMain.on('local:set-server', (e, url: string) => {
@@ -970,6 +988,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('before-quit', () => {
     quitting = true;
+    stopScreenAudio();
     // Mac sem assinatura: atualização baixada é instalada ao fechar, como no Windows
     macUpdater?.install(false);
   });
