@@ -300,3 +300,63 @@ export const whiteboards = pgTable(
   },
   (t) => [primaryKey({ columns: [t.officeId, t.objectId] })],
 );
+
+/**
+ * Telemetria de conexão (Painel do ADM → Conexão e quedas): quedas, reconexões, problemas na call
+ * e incidentes do servidor. `officeId` nulo = evento do servidor inteiro.
+ */
+export const netEvents = pgTable(
+  'net_events',
+  {
+    id: text('id').primaryKey(),
+    officeId: text('office_id'),
+    subjectId: text('subject_id'),
+    subjectName: text('subject_name'),
+    at: ts('at').notNull(),
+    kind: text('kind').notNull(),
+    severity: text('severity').$type<'info' | 'warn' | 'error'>().notNull(),
+    source: text('source').$type<'server' | 'client'>().notNull(),
+    /** 'mac', 'win', 'linux' ou 'web'. */
+    client: text('client'),
+    /** Quanto tempo durou (fora do ar, reconectando, com qualidade ruim…). */
+    durationMs: integer('duration_ms'),
+    /** Motivo em palavras. */
+    reason: text('reason'),
+    detail: jsonb('detail').$type<Record<string, unknown>>(),
+  },
+  (t) => [index('net_events_office_idx').on(t.officeId, t.at), index('net_events_at_idx').on(t.at)],
+);
+
+/** Saúde do servidor a cada 30 s (CPU, CPU roubada, memória, atraso do app, LiveKit, banco, Redis). */
+export const healthSamples = pgTable(
+  'health_samples',
+  {
+    at: ts('at').primaryKey(),
+    data: jsonb('data').$type<Record<string, number | null>>().notNull(),
+  },
+);
+
+/** Qualidade da call medida no app de cada pessoa a cada 30 s (ping, perda, oscilação, UDP/TCP). */
+export const rtcSamples = pgTable(
+  'rtc_samples',
+  {
+    id: text('id').primaryKey(),
+    officeId: text('office_id').notNull(),
+    subjectId: text('subject_id').notNull(),
+    at: ts('at').notNull(),
+    client: text('client'),
+    rttMs: integer('rtt_ms'),
+    jitterMs: integer('jitter_ms'),
+    /** Percentuais × 10 (uma casa decimal). */
+    inLoss: integer('in_loss'),
+    outLoss: integer('out_loss'),
+    conceal: integer('conceal'),
+    outKbps: integer('out_kbps'),
+    transport: text('transport'),
+    quality: text('quality'),
+    limit: text('limit'),
+    wsRttMs: integer('ws_rtt_ms'),
+    net: text('net'),
+  },
+  (t) => [index('rtc_samples_office_idx').on(t.officeId, t.at)],
+);

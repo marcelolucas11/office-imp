@@ -60,14 +60,28 @@ services:
         room:
           auto_create: true
           empty_timeout: 60
+        # TURN opcional (docs/CONEXAO.md): para quem está numa rede que bloqueia UDP (empresa, hotel,
+        # algumas operadoras). O TLS fica no proxy (Traefik/Caddy) na porta 443; aqui chega TCP puro.
+        turn:
+          enabled: ${TURN_ENABLED:-false}
+          domain: ${TURN_DOMAIN:-turn.localhost}
+          tls_port: 5349
+          udp_port: 3478
+          external_tls: true
         logging:
           level: info
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${LIVEKIT_PORT:-7880}:7880"
       - "7881:7881/tcp"
       - "7882:7882/udp"
+      # TURN: desligado, as portas ficam só na própria máquina (sem risco de conflito). Ao ligar o
+      # TURN, defina TURN_TLS_PUBLISH (ex.: 172.17.0.1:5349) e TURN_UDP_PUBLISH=3478 no .env.
+      - "${TURN_TLS_PUBLISH:-127.0.0.1:55349}:5349"
+      - "${TURN_UDP_PUBLISH:-127.0.0.1:53478}:3478/udp"
     depends_on:
       redis: { condition: service_healthy }
+    # o áudio e vídeo vem antes de tudo quando a CPU da VPS aperta (padrão do Docker: 1024)
+    cpu_shares: 4096
     deploy:
       resources:
         limits: { memory: 768M }
@@ -95,6 +109,7 @@ services:
     volumes:
       - officeimp_data:/data
     cap_add: [SYS_ADMIN]
+    cpu_shares: 512
     depends_on:
       livekit: { condition: service_started }
     deploy:
@@ -111,6 +126,8 @@ services:
       WHISPER_LANGUAGE: ${WHISPER_LANGUAGE:-pt}
     volumes:
       - officeimp_models:/models
+    # a transcrição pode esperar: com a CPU disputada, cede a vez às calls
+    cpu_shares: 128
     deploy:
       resources:
         limits: { cpus: "${WHISPER_CPUS:-2}", memory: 2G }
@@ -144,6 +161,8 @@ services:
       GITHUB_REPO: ${GITHUB_REPO:-marcelolucas11/office-imp}
     volumes:
       - officeimp_data:/data
+    # tempo real do escritório (movimento, reconexões): logo depois do LiveKit
+    cpu_shares: 2048
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${APP_PORT:-3080}:3000"
     depends_on:

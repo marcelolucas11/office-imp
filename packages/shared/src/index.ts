@@ -9,3 +9,4 @@ export * from './pathfinding';
 export * from './youtube';
 export * from './time';
 export * from './analytics';
+export * from './telemetry';

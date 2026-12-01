@@ -18,6 +18,7 @@ import { authRoutes } from './routes/auth';
 import { inviteRoutes } from './routes/invites';
 import { miscRoutes } from './routes/misc';
 import { officeRoutes } from './routes/offices';
+import { telemetryRoutes } from './routes/telemetry';
 import { userRoutes } from './routes/users';
 
 /** Política de conteúdo: YouTube (rádio/TV), iframes https da Build Tool e o LiveKit. */
@@ -89,6 +90,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(inviteRoutes);
   await app.register(adminRoutes);
   await app.register(miscRoutes);
+  await app.register(telemetryRoutes);
 
   // opcional: servir o cliente web pelo próprio servidor (dev/E2E ou instalação de um container só)
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

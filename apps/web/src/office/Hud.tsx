@@ -921,6 +921,11 @@ function PeoplePanel() {
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => useGame.setState({ modal: { kind: 'profile', playerId: p.id } })}>
               <span className="block truncate text-sm">
                 {p.name} {p.id === meId ? <span className="text-muted">({t('people.you', 'você')})</span> : null} {p.hand ? <Emo e="✋" size={15} /> : null}
+                {p.weak ? (
+                  <span title={t('people.weak', 'Conexão instável: reconectando')} className="ml-1 text-[11px] text-amber-300">
+                    <Emo e="📶" size={13} /> {t('people.weakShort', 'reconectando')}
+                  </span>
+                ) : null}
               </span>
               <span className="block truncate text-[11px] text-muted">
                 {ROLE_LABEL[p.role]} · {area ?? t('people.openArea', 'área aberta')}

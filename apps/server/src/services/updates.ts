@@ -2,6 +2,7 @@
 import { config } from '../config';
 import { badRequest } from '../lib/errors';
 import { getGlobalSettings } from '../lib/settings';
+import { markUpdateRequested } from './telemetry';
 
 interface Release {
   tag: string;
@@ -53,7 +54,11 @@ async function callUpdater(pathname: string, method: 'GET' | 'POST', body?: unkn
 }
 
 export const updaterStatus = () => callUpdater('/status', 'GET');
-export const triggerServerUpdate = (version: string) => callUpdater('/update', 'POST', { version });
+export async function triggerServerUpdate(version: string) {
+  const r = await callUpdater('/update', 'POST', { version });
+  await markUpdateRequested(version);
+  return r;
+}
 
 /**
  * "Atualizar o servidor sozinho": uma vez por hora confere a opção e, de madrugada

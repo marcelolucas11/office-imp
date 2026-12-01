@@ -6,6 +6,7 @@ import { t } from '../lib/i18n';
 import { desktop, toast } from '../lib/session';
 import { bus } from './bus';
 import { resetGame, useGame } from './store';
+import { telemetry } from '../lib/telemetry';
 
 const NOTICES: Record<string, (d: any) => string> = {
   area_full: () => t('notice.areaFull', 'Esta sala está cheia.'),
@@ -51,6 +52,11 @@ class OfficeNet {
   private idleSentKey = '';
   private lastTick = 0;
   private tickTimer: number | null = null;
+  private client: Client | null = null;
+  /** Reconexão rápida em andamento (a conexão caiu sem aviso). */
+  private resuming: { token: string; dropAt: number } | null = null;
+  /** Último ping da conexão do escritório (ms). */
+  wsRtt: number | null = null;
 
   /**
    * Guarda o mapa publicado e monta o mapa visto (com a cor e o setup que cada ocupante escolheu).
@@ -102,12 +108,16 @@ class OfficeNet {
   suspend(reason: string, at?: number) {
     if (!this.wanted || this.paused) return;
     this.paused = true;
+    this.resuming = null;
+    useGame.setState({ link: 'ok' });
     const when = at ?? this.serverNow();
     saveSlept({ at: when, reason, slug: this.slug });
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     useGame.setState({ phase: 'paused' });
     const room = this.room;
+    // estava reconectando: a call ainda estava de pé, então derruba agora
+    if (!room) bus.emit('net:down');
     if (room) {
       this.send('bye', { reason, at: when });
       this.byeSent = true;
@@ -179,6 +189,7 @@ class OfficeNet {
       useGame.setState({ office: enter.office, canAdmin: enter.canAdmin, livekitUrl: enter.livekitUrl });
       this.setMaps(enter.map, enter.desks ?? g.desks);
       const client = new Client(`${location.protocol}//${location.host}/rt`);
+      this.client = client;
       const slept = loadSlept(this.slug);
       const room = await client.joinOrCreate('office', { officeId: enter.office.id, ticket: enter.ticket, reason: this.joinReason, client: clientKind(), ...(slept ? { slept: { at: slept.at, reason: slept.reason } } : {}) });
       if (!this.wanted || this.paused) {
@@ -216,21 +227,25 @@ class OfficeNet {
 
     room.onMessage('init', (d) => {
       this.posBuf.clear();
+      const resumed = Boolean(d.resumed);
       const players: Record<string, PlayerState> = {};
       for (const p of d.players as PlayerState[]) players[p.id] = p;
       const recordings: Record<string, string> = {};
       for (const r of d.recordings) recordings[r.areaId] = r.meetingId;
       const doors: Record<string, true> = {};
       for (const id of (d.doors ?? []) as string[]) doors[id] = true;
-      set({ phase: 'online', meId: d.me, players, desks: d.desks, music: d.music, recordings, doors, deskItems: d.myDeskItems ?? [], timeOffset: d.now - Date.now() });
+      set({ phase: 'online', link: 'ok', meId: d.me, players, desks: d.desks, music: d.music, recordings, doors, deskItems: d.myDeskItems ?? [], timeOffset: d.now - Date.now() });
       if (this.setMaps(null, d.desks)) bus.emit('map');
       bus.emit('players:reset');
       void this.loadHistory();
+      // voltou de uma queda rápida: nada de repetir os avisos da entrada
+      if (resumed) return;
       const unseen = (d.myDeskItems ?? []).filter((i: DeskItem) => !i.seen).length;
       if (unseen) toast(t('desk.unseen', 'Você tem {{n}} recado(s) novo(s) na sua mesa.', { n: unseen }), 'info', { label: t('desk.open', 'Ver'), run: () => useGame.setState({ modal: { kind: 'myDesk' } }) }, 9000);
     });
     room.onMessage('pong', (d) => {
       const rtt = Date.now() - d.t;
+      this.wsRtt = rtt;
       set({ timeOffset: d.now + rtt / 2 - Date.now() });
     });
     room.onMessage('join', (p: PlayerState) => {
@@ -364,9 +379,17 @@ class OfficeNet {
     });
     room.onMessage('*', () => {});
 
-    room.onLeave(() => {
+    room.onLeave((code) => {
+      if (this.room !== room) return;
       this.stopPing();
       this.room = null;
+      // queda sem aviso: tenta voltar para a mesma sessão, sem desmontar o escritório nem sair da call
+      if (this.wanted && !this.paused && code !== 4000 && room.reconnectionToken) {
+        this.resuming = { token: room.reconnectionToken, dropAt: Date.now() };
+        useGame.setState({ link: 'weak' });
+        void this.resumeLink();
+        return;
+      }
       bus.emit('net:down');
       if (this.wanted) this.scheduleRetry('queda');
     });
@@ -374,6 +397,55 @@ class OfficeNet {
 
     this.pingTimer = window.setInterval(() => this.send('ping', { t: Date.now() }), 10000);
     this.send('ping', { t: Date.now() });
+  }
+
+  /**
+   * Reconexão rápida: o servidor segura a pessoa por 30 s depois de uma queda. Tenta voltar à
+   * mesma sessão várias vezes nesse prazo; se não der, entra de novo do jeito normal.
+   */
+  private async resumeLink() {
+    const r = this.resuming;
+    if (!r) return;
+    const delays = [250, 750, 1500, 2500, 3500, 4500, 5000, 5000, 5000];
+    let lastError = '';
+    let attempts = 0;
+    for (const wait of delays) {
+      await new Promise((res) => setTimeout(res, wait));
+      if (this.resuming !== r || !this.wanted || this.paused) return;
+      if (Date.now() - r.dropAt > RESUME_WINDOW_MS) break;
+      // sem internet no computador: nem tenta, espera a próxima
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        lastError = 'sem internet';
+        continue;
+      }
+      attempts++;
+      try {
+        const client = this.client ?? new Client(`${location.protocol}//${location.host}/rt`);
+        const room = await client.reconnect(r.token);
+        if (this.resuming !== r || !this.wanted || this.paused) {
+          void room.leave(true);
+          return;
+        }
+        this.resuming = null;
+        this.room = room;
+        this.retry = 0;
+        this.byeSent = false;
+        this.bind(room);
+        this.sendIdle();
+        return;
+      } catch (e) {
+        lastError = errMsg(e);
+      }
+    }
+    if (this.resuming !== r) return;
+    this.resuming = null;
+    telemetry.event('ws_weak', { durationMs: Date.now() - r.dropAt, reason: `A reconexão rápida não deu certo (${attempts} tentativa(s)${lastError ? `: ${lastError}` : ''}); entrando de novo`, detail: { attempts } });
+    useGame.setState({ link: 'ok' });
+    bus.emit('net:down');
+    if (this.wanted && !this.paused) {
+      this.joinReason = 'reconnect';
+      this.scheduleRetry('queda');
+    }
   }
 
   private async loadHistory() {
@@ -394,6 +466,7 @@ class OfficeNet {
   disconnect(reason: 'left' | 'closed' = 'left') {
     this.wanted = false;
     this.paused = false;
+    this.resuming = null;
     this.stopPing();
     this.stopTick();
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -406,6 +479,11 @@ class OfficeNet {
 
   get online() {
     return Boolean(this.room);
+  }
+
+  /** Reconectando depois de uma queda rápida (a pessoa continua no escritório). */
+  get weak() {
+    return Boolean(this.resuming);
   }
 
   send(type: string, data: unknown = {}) {
@@ -426,6 +504,9 @@ class OfficeNet {
     if (p) this.send('teleport', { x: p.x, y: p.y + 1 });
   }
 }
+
+/** Prazo para voltar à mesma sessão (o servidor espera 30 s; a margem cobre o atraso da rede). */
+const RESUME_WINDOW_MS = 26_000;
 
 /** Relógio parado por mais que isto entre duas batidas de 5 s = o computador dormiu. */
 const SLEEP_GAP_MS = 90_000;

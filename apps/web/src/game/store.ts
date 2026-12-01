@@ -29,6 +29,11 @@ export type ModalState =
 
 export interface GameState {
   phase: Phase;
+  /**
+   * 'weak': a conexão com o escritório caiu e o app está reconectando sem sair (o servidor segura a
+   * pessoa no escritório e na call por até 30 s). A interface continua, com um aviso discreto.
+   */
+  link: 'ok' | 'weak';
   kickReason: string | null;
   error: string | null;
   errorCode: string | null;
@@ -86,6 +91,7 @@ const EMPTY_AV: AvView = { room: 'open', peers: [], spotlight: [] };
 
 export const useGame = create<GameState>((set, get) => ({
   phase: 'idle',
+  link: 'ok',
   kickReason: null,
   error: null,
   errorCode: null,
@@ -129,6 +135,7 @@ export const useGame = create<GameState>((set, get) => ({
 export function resetGame() {
   useGame.setState({
     phase: 'idle',
+    link: 'ok',
     kickReason: null,
     error: null,
     errorCode: null,

@@ -54,6 +54,8 @@ export interface PlayerState {
   deskId: string | null;
   distance: number;
   profile: Profile;
+  /** A conexão da pessoa caiu e o servidor está esperando ela voltar (até 30 s), sem tirá-la da call. */
+  weak?: boolean;
 }
 
 export type ChatScope = 'near' | 'all' | 'dm';

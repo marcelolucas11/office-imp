@@ -21,3 +21,23 @@ http:
     office-imp-rtc:
       loadBalancer:
         servers: [{ url: "http://127.0.0.1:7880" }]
+
+# ---------------------------------------------------------------------------------------------
+# TURN pela porta 443 (opcional — veja docs/CONEXAO.md). Para quem está numa rede que bloqueia UDP.
+# 1) Cloudflare: registro A "turn-office-impera" -> IP da VPS, somente DNS (nuvem cinza).
+# 2) .env do office-imp: TURN_ENABLED=true, TURN_DOMAIN=turn-office-impera.imperaservices.com,
+#    TURN_TLS_PUBLISH=172.17.0.1:5349 (ou 127.0.0.1:5349 se o Traefik roda fora do Docker) e
+#    TURN_UDP_PUBLISH=3478; depois ./update.sh na pasta /opt/office-imp.
+# 3) Descomente o bloco abaixo (o Traefik termina o TLS e repassa TCP puro para o LiveKit).
+#
+# tcp:
+#   routers:
+#     office-imp-turn:
+#       rule: HostSNI(`turn-office-impera.imperaservices.com`)
+#       entryPoints: [websecure]
+#       service: office-imp-turn
+#       tls: { certResolver: letsencrypt }
+#   services:
+#     office-imp-turn:
+#       loadBalancer:
+#         servers: [{ address: "172.17.0.1:5349" }]

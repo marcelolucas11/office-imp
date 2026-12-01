@@ -9,8 +9,10 @@ import { enqueue, startQueue, stopQueue } from './lib/queue';
 import { closeDanglingIntervals, heartbeat } from './realtime/tracker';
 import { registerMeetingJobs } from './services/meetings';
 import { autoUpdateServerIfEnabled } from './services/updates';
+import { health, installCrashRecorder, markCleanShutdown, readBootInfo, recordBoot } from './services/telemetry';
 
 async function main() {
+  installCrashRecorder();
   fs.mkdirSync(config.meetingsDir, { recursive: true });
   fs.mkdirSync(config.uploadsDir, { recursive: true });
   await initDb({ databaseUrl: config.databaseUrl, pgliteDir: config.databaseUrl ? null : path.join(config.dataDir, 'pglite') });
@@ -29,6 +31,8 @@ async function main() {
     return;
   }
 
+  // como o servidor tinha parado (atualização, queda, VPS reiniciada…), lido antes de mudar qualquer coisa
+  const boot = await readBootInfo();
   await closeDanglingIntervals();
   await startQueue({ processJobs: config.role === 'all' });
   const app = await buildApp();
@@ -36,8 +40,11 @@ async function main() {
   const gameServer = await attachRealtime(app);
   await app.listen({ port: config.port, host: config.host });
 
-  setInterval(() => void heartbeat(), 60_000).unref();
+  // batida a cada 20 s: ao voltar de uma queda, o painel sabe quanto tempo o servidor ficou fora
+  await recordBoot(boot);
+  setInterval(() => void heartbeat(), 20_000).unref();
   void heartbeat();
+  health.start();
   // limpeza diária (retenção de áudio, chat e sessões)
   setInterval(() => void enqueue('cleanup', {}), 24 * 3600_000).unref();
   setTimeout(() => void enqueue('cleanup', {}), 60_000).unref();
@@ -55,6 +62,8 @@ async function main() {
 
   const shutdown = async () => {
     try {
+      health.stop();
+      await markCleanShutdown();
       await gameServer.gracefullyShutdown(false);
       await app.close();
       await stopQueue();
