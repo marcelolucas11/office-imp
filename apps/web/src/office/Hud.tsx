@@ -74,6 +74,8 @@ interface TileProps {
   badge?: string;
   avatar?: string;
   peer?: PeerMedia;
+  /** A sua tela está indo com som (para outras pessoas, vem de peer.screenAudio). */
+  audio?: boolean;
   /** Tamanho exato (palco do Destaque, Lado a lado e Mosaico). */
   size?: { w: number; h: number };
   /** O que o clique faz; sem isto, amplia/fecha o vídeo. */
@@ -81,7 +83,7 @@ interface TileProps {
   hint?: string;
 }
 
-function Tile({ id, name, track, kind, mic, speaking, mirror, big, badge, avatar, peer, size, onPick, hint }: TileProps) {
+function Tile({ id, name, track, kind, mic, speaking, mirror, big, badge, avatar, peer, audio, size, onPick, hint }: TileProps) {
   const focus = useAv((s) => s.focus);
   const [menuAt, setMenuAt] = useState<DOMRect | null>(null);
   const [ratio, setRatio] = useState(16 / 9);
@@ -126,7 +128,7 @@ function Tile({ id, name, track, kind, mic, speaking, mirror, big, badge, avatar
       </button>
       <span className="pointer-events-none absolute bottom-1 left-1 flex max-w-[92%] items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px]">
         {kind === 'screen' ? <Emo e="🖥" size={16} /> : mic === false ? <Emo e="🔇" size={16} className="bg-danger/80" /> : null}
-        {silenced ? <Emo e="🔕" size={14} title={t('video.silencedForYou', 'Silenciado para você')} /> : null}
+        {silenced ? <Emo e="🔕" size={14} title={t('video.silencedForYou', 'Silenciado para você')} /> : kind === 'screen' && (peer ? peer.screenAudio : audio) ? <Emo e="🔊" size={14} title={t('video.screenWithAudio', 'Tela com som')} /> : null}
         <span className="truncate">{name}</span>
         {badge ? <span className="text-gold">{badge}</span> : null}
       </span>
@@ -292,7 +294,7 @@ type TileEntry = Omit<TileProps, 'size' | 'onPick' | 'hint' | 'big'> & { key: st
  * Na Visualização Simplificada o palco ocupa a tela inteira.
  */
 export function VideoBar() {
-  const { peers, localCam, localScreen, focus, focus2, layout, cam, mic, conn, meSpeaking } = useAv();
+  const { peers, localCam, localScreen, localScreenAudio, focus, focus2, layout, cam, mic, conn, meSpeaking } = useAv();
   const simplified = useGame((s) => s.simplified || (s.mini && !s.miniExt));
   const mini = useGame((s) => s.mini && !s.miniExt);
   const players = useGame((s) => s.players);
@@ -311,7 +313,7 @@ export function VideoBar() {
   const entries: TileEntry[] = [];
   const showSelf = cam || simplified || peers.length > 0;
   if (showSelf && me) entries.push({ key: 'me:cam', id: 'me', name: t('video.you', 'Você'), track: localCam, kind: 'cam', mic, speaking: mic && meSpeaking, mirror: true, avatar: portraits[meId] });
-  if (localScreen) entries.push({ key: 'me:screen', id: 'me', name: t('video.yourScreen', 'Sua tela'), track: localScreen, kind: 'screen' });
+  if (localScreen) entries.push({ key: 'me:screen', id: 'me', name: t('video.yourScreen', 'Sua tela'), track: localScreen, kind: 'screen', audio: localScreenAudio });
   for (const p of peers) {
     if (p.screenOn) entries.push({ key: `${p.id}:screen`, id: p.id, name: p.name, track: p.screen, kind: 'screen', peer: p });
     entries.push({ key: `${p.id}:cam`, id: p.id, name: p.name, track: p.cam, kind: 'cam', mic: p.mic, speaking: p.speaking, badge: p.spotlight ? '★' : undefined, avatar: portraits[p.id], peer: p });

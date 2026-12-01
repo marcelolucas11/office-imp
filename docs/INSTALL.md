@@ -182,6 +182,9 @@ Alternativa pelo Terminal: `xattr -dr com.apple.quarantine "/Applications/Office
 
 Depois, o macOS pede permissão de **microfone**, **câmera** e, ao compartilhar a tela pela primeira
 vez, de **Gravação de Tela** (Ajustes → Privacidade e Segurança → Gravação de Tela; depois reabra o app).
+Para o som ir junto com a tela, o macOS pede também **Gravação de Áudio do Sistema** (Ajustes →
+Privacidade e Segurança → Gravação de Tela e Áudio do Sistema). O som da tela precisa do macOS 14.2
+(Sonoma) ou mais novo.
 
 No Mac sem assinatura a atualização é manual: o app avisa que há versão nova e abre a página de
 download. Com uma conta Apple Developer (US$ 99/ano) dá para assinar: crie os *secrets*

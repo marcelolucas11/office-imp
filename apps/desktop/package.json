@@ -10,10 +10,11 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:native": "node native/build.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node scripts/build.mjs && electron .",
-    "dist:mac": "node scripts/build.mjs && electron-builder --config electron-builder.config.cjs --mac --publish never",
-    "dist:win": "node scripts/build.mjs && electron-builder --config electron-builder.config.cjs --win --publish never",
+    "dist:mac": "node scripts/build.mjs && node native/build.mjs && electron-builder --config electron-builder.config.cjs --mac --publish never",
+    "dist:win": "node scripts/build.mjs && node native/build.mjs && electron-builder --config electron-builder.config.cjs --win --publish never",
     "dist:linux": "node scripts/build.mjs && electron-builder --config electron-builder.config.cjs --linux --publish never"
   },
   "devDependencies": {

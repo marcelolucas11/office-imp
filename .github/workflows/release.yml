@@ -121,6 +121,9 @@ jobs:
             echo "Sem certificado: o app do Mac sai com assinatura ad-hoc (abre com aviso do Gatekeeper)."
           fi
       - run: pnpm --filter @office-imp/desktop typecheck
+      # compilador da Microsoft para o imp-audio (som do compartilhamento de tela, apps/desktop/native)
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
       - run: pnpm --filter @office-imp/desktop ${{ matrix.script }}
       - name: Confere a assinatura (Mac)
         if: runner.os == 'macOS'
@@ -129,6 +132,13 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
           lipo -archs "$APP/Contents/MacOS/"* | head -1
           /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Contents/Info.plist"
+          ARCHS="$(lipo -archs "$APP/Contents/Resources/native/imp-audio")"; echo "imp-audio: $ARCHS"
+          [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]]
+          codesign --verify --strict "$APP/Contents/Resources/native/imp-audio"
+      - name: Confere o imp-audio (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: ls -la apps/desktop/release/win-unpacked/resources/native/imp-audio.exe
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ runner.os }}

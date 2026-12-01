@@ -12,6 +12,9 @@ module.exports = {
   copyright: 'office-imp (AGPL-3.0)',
   directories: { output: 'release', buildResources: 'build' },
   files: ['dist/**', 'assets/**', 'package.json'],
+  // som do compartilhamento de tela (native/build.mjs): no Mac, um binário por arquitetura que o build
+  // universal junta num só; no Windows, o .exe
+  extraResources: [{ from: 'native/bin/${platform}-${arch}', to: 'native' }],
   asar: true,
   npmRebuild: false,
   ...(process.env.APP_VERSION ? { extraMetadata: { version: process.env.APP_VERSION } } : {}),
@@ -34,7 +37,7 @@ module.exports = {
       NSMicrophoneUsageDescription: 'O Office Impera usa o microfone nas conversas do escritório virtual.',
       NSScreenCaptureUsageDescription: 'O Office Impera precisa desta permissão para você compartilhar a tela.',
       // cancelamento do som do computador no microfone (música, vídeos e outros apps não vazam na call)
-      NSAudioCaptureUsageDescription: 'O Office Impera usa o som que o Mac toca só para tirá-lo do seu microfone: música, vídeos e outros apps não vazam na conversa.',
+      NSAudioCaptureUsageDescription: 'O Office Impera usa o som que o Mac toca para tirá-lo do seu microfone (música e vídeos não vazam na conversa) e para enviar o som junto quando você compartilha a tela.',
     },
   },
   dmg: { sign: false },

@@ -3,6 +3,31 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.11.0 — 30/11/2026 — Som junto com o compartilhamento de tela
+
+- **Compartilhar a tela agora manda o som junto (app do Mac e do Windows).**
+  - **Escolheu uma janela:** vai só o som do programa daquela janela (o YouTube no Chrome, o Spotify,
+    um vídeo no player…). Música ou notificação de outros programas não vazam.
+  - **Escolheu a tela inteira:** vai todo o som do computador, **menos o do próprio Office Impera** —
+    as vozes da call não voltam para quem está falando (sem eco).
+  - O som vai em estéreo e com qualidade de música (128 kbps), sem os cortes de silêncio usados na voz.
+  - No Mac precisa do macOS 14.2 (Sonoma) ou mais novo; na primeira vez o Mac pede a permissão
+    "Gravação de Áudio do Sistema". Em Mac mais antigo a tela vai sem som, com aviso. No Windows 10
+    antigo (antes da versão 2004) vai o som do PC inteiro, como antes.
+  - O seletor de tela do app passou a ser sempre o do Office Impera (também no macOS 15), para saber
+    qual janela foi escolhida.
+- **No navegador (Chrome/Edge):** ao compartilhar uma aba, marque "Compartilhar áudio da guia"; numa
+  janela (Chrome 141+) ou na tela inteira, "Compartilhar áudio". O som da própria aba do escritório não
+  entra.
+- **Quem assiste controla o som da tela só para si**, como já fazia com a câmera: no botão "⋯" da tela
+  compartilhada (ou clique direito) tem a barra de volume e o "Silenciar para mim". O quadro da tela
+  mostra 🔊 quando vem com som e 🔕 quando você silenciou.
+
+### Antes de atualizar
+
+- **Nada manual.** Atualize o servidor e os apps pelos botões de sempre. O som por janela e sem eco
+  precisa do app desktop novo.
+
 ## 1.10.0 — 27/11/2026 — Tampa fechada e suspensão tiram o avatar do escritório; estatísticas novas por pessoa
 
 - **Fechou a tampa ou o computador dormiu: o avatar sai do escritório na hora.** No app do Mac e do

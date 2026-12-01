@@ -41,6 +41,17 @@ contextBridge.exposeInMainWorld('officeImp', {
   onUpdateState: (cb: (state: { status: string; version?: string; message?: string }) => void) => on('update-state', cb),
   notify: (title: string, body: string) => ipcRenderer.send('notify', title, body),
   changeServer: () => ipcRenderer.send('change-server'),
+  /** O som da tela compartilhada vem do app: janela → só o som dela; tela inteira → o PC todo, menos o escritório. */
+  screenAudio: true,
+  stopScreenAudio: () => ipcRenderer.send('screen-audio-stop'),
+  /** Avisos do app para mostrar na página (ex.: 'screen-audio-old-os'). */
+  onNotice: (cb: (code: string) => void) => on('notice', cb),
+});
+
+// O som da tela compartilhada chega por um MessagePort, que não passa pela contextBridge:
+// vai para a página pelo postMessage da própria janela (só ela recebe).
+ipcRenderer.on('screen-audio', (e, info: { rate: number; channels: number }) => {
+  window.postMessage({ type: 'officeImp:screenAudio', rate: info.rate, channels: info.channels }, '*', [...e.ports]);
 });
 
 // usado apenas pela tela local "sem conexão / trocar servidor"

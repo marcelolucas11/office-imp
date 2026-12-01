@@ -8,6 +8,7 @@ build
 *.log
 .DS_Store
 apps/desktop/release
+apps/desktop/native/bin
 apps/server/data
 e2e/test-results
 e2e/playwright-report

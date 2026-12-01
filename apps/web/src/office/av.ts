@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Room, RoomEvent, Track, VideoPresets, type LocalTrack, type RemoteParticipant, type RemoteTrackPublication } from 'livekit-client';
+import { AudioPresets, Room, RoomEvent, Track, VideoPresets, type LocalTrack, type RemoteParticipant, type RemoteTrackPublication } from 'livekit-client';
 import { create } from 'zustand';
 import { DEFAULT_INTERACTION_DISTANCE, volumeForDistance, type AvView } from '@office-imp/shared';
 import { bus } from '../game/bus';
@@ -7,8 +7,9 @@ import { net } from '../game/net';
 import { useGame } from '../game/store';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
-import { toast } from '../lib/session';
+import { desktop, toast } from '../lib/session';
 import { AudioNotStarted, MicMeter, NoiseReducer, type MicFilter } from './micAudio';
+import { NativeScreenAudio, addDisplayMediaHints, onNativeScreenAudio, type NativeAudioOffer } from './screenAudio';
 
 export interface PeerMedia {
   id: string;
@@ -92,6 +93,12 @@ export function screenProfile(res: ScreenRes, mode: ScreenFor) {
   };
 }
 
+/**
+ * Som da tela compartilhada: estéreo, qualidade de música (128 kbps) e sem DTX/RED — o DTX corta o que
+ * parece silêncio (trechos baixos de música e de vídeo) e o RED dobra a banda à toa para som de tela.
+ */
+const SCREEN_AUDIO_PUBLISH = { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: false, forceStereo: true };
+
 interface AvState extends Prefs {
   conn: 'off' | 'connecting' | 'on' | 'error';
   room: string;
@@ -100,6 +107,8 @@ interface AvState extends Prefs {
   screen: boolean;
   localCam: Track | null;
   localScreen: Track | null;
+  /** A sua tela está sendo compartilhada com som. */
+  localScreenAudio: boolean;
   peers: PeerMedia[];
   /** O navegador bloqueou o áudio até a pessoa clicar na página. */
   blocked: boolean;
@@ -221,7 +230,7 @@ export function pruneFocus(focus: string | null, alive: (key: string) => boolean
   return alive(focus) ? focus : null;
 }
 
-export const useAv = create<AvState>(() => ({ ...loadPrefs(), conn: 'off', room: 'none', mic: false, cam: false, screen: false, localCam: null, localScreen: null, peers: [], blocked: false, focus: null, focus2: null, layout: loadLayout(), meSpeaking: false, peerPrefs: loadPeerPrefs() }));
+export const useAv = create<AvState>(() => ({ ...loadPrefs(), conn: 'off', room: 'none', mic: false, cam: false, screen: false, localCam: null, localScreen: null, localScreenAudio: false, peers: [], blocked: false, focus: null, focus2: null, layout: loadLayout(), meSpeaking: false, peerPrefs: loadPeerPrefs() }));
 
 function savePrefs() {
   const s = useAv.getState();
@@ -256,6 +265,21 @@ class AvManager {
   private lastMedia = '';
   /** Microfone e câmera que continuam abertos durante a troca de sala (área aberta ↔ área privada). */
   private carried: { mic: LocalTrack | null; cam: LocalTrack | null } = { mic: null, cam: null };
+  /** Som da tela vindo do app desktop: o que está tocando na call e o que chegou e espera a tela ser publicada. */
+  private nativeAudio: NativeScreenAudio | null = null;
+  private pendingAudio: NativeAudioOffer | null = null;
+
+  constructor() {
+    if (desktop?.screenAudio) {
+      onNativeScreenAudio((offer) => this.onAudioOffer(offer));
+      desktop.onNotice?.((code) => {
+        if (code === 'screen-audio-old-os') toast(t('av.screenAudioOldMac', 'A tela está sendo compartilhada sem som: para mandar o som junto, o Mac precisa do macOS 14.2 (Sonoma) ou mais novo.'), 'info', undefined, 9000);
+      });
+    } else {
+      // navegador: pede para oferecer o som da janela (Chrome 141+), além do da aba e do sistema
+      addDisplayMediaHints();
+    }
+  }
 
   start() {
     if (this.active) return;
@@ -518,6 +542,7 @@ class AvManager {
       .on(RoomEvent.ActiveSpeakersChanged, () => this.refresh())
       .on(RoomEvent.LocalTrackPublished, (pub) => {
         if (pub.source === Track.Source.Microphone) void this.applyNoise();
+        if (pub.source === Track.Source.ScreenShare) void this.attachNativeAudio();
         this.pushLocal();
       })
       .on(RoomEvent.LocalTrackUnpublished, () => this.pushLocal())
@@ -631,7 +656,9 @@ class AvManager {
     const cam = lp?.getTrackPublication(Track.Source.Camera);
     const scr = lp?.getTrackPublication(Track.Source.ScreenShare);
     const st = { mic: Boolean(lp?.isMicrophoneEnabled), cam: Boolean(lp?.isCameraEnabled), screen: Boolean(lp?.isScreenShareEnabled) };
-    useAv.setState({ ...st, localCam: cam?.track && !cam.isMuted ? cam.track : null, localScreen: scr?.track ?? null });
+    // a tela parou (botão, "Parar" do sistema, troca de sala, alguém parou para todos): para o som junto
+    if (!st.screen && this.nativeAudio) this.stopNativeAudio();
+    useAv.setState({ ...st, localCam: cam?.track && !cam.isMuted ? cam.track : null, localScreen: scr?.track ?? null, localScreenAudio: Boolean(st.screen && lp?.getTrackPublication(Track.Source.ScreenShareAudio)) });
     const mic = lp?.getTrackPublication(Track.Source.Microphone);
     const micLive = Boolean(st.mic && mic?.track && !mic.isMuted);
     this.meter.watch(micLive ? mic!.track!.mediaStreamTrack : null);
@@ -704,15 +731,72 @@ class AvManager {
       const sp = screenProfile(st.screenRes, st.screenFor);
       await this.main!.localParticipant.setScreenShareEnabled(
         on,
-        // limites "max" (e não "ideal"): o navegador reduz mantendo a proporção da tela, sem esticar
-        { audio: true, contentHint: sp.contentHint, video: { width: { max: sp.width }, height: { max: sp.height }, frameRate: { max: sp.fps } } as MediaTrackConstraints as { displaySurface?: 'monitor' } },
-        { videoCodec: 'vp9', scalabilityMode: 'L1T3', simulcast: false, screenShareEncoding: sp.encoding, degradationPreference: sp.degradation },
+        {
+          // som junto com a tela: no app desktop, janela → só o som daquele programa, tela inteira → o
+          // computador todo menos o escritório (chega por onNativeScreenAudio); no navegador, o som da
+          // aba, da janela ou do sistema, conforme o navegador oferece. Sem tratamento de voz: é música/vídeo.
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false, restrictOwnAudio: true } as MediaTrackConstraints,
+          systemAudio: 'include',
+          selfBrowserSurface: 'exclude',
+          contentHint: sp.contentHint,
+          // limites "max" (e não "ideal"): o navegador reduz mantendo a proporção da tela, sem esticar
+          video: { width: { max: sp.width }, height: { max: sp.height }, frameRate: { max: sp.fps } } as MediaTrackConstraints as { displaySurface?: 'monitor' },
+        },
+        { videoCodec: 'vp9', scalabilityMode: 'L1T3', simulcast: false, screenShareEncoding: sp.encoding, degradationPreference: sp.degradation, ...SCREEN_AUDIO_PUBLISH },
       );
     } catch (e) {
       // cancelar a escolha da tela não é erro
       if (!/Permission|NotAllowed|cancel/i.test(errMsg(e))) toast(t('av.screenError', 'Não foi possível compartilhar a tela.'), 'error');
     }
+    if (on && this.main?.localParticipant.isScreenShareEnabled) await this.attachNativeAudio();
+    else if (on) this.stopNativeAudio();
     this.pushLocal();
+  }
+
+  /** Chegou o som da tela vindo do app desktop: publica assim que a tela estiver na call. */
+  private onAudioOffer(offer: NativeAudioOffer) {
+    try {
+      this.pendingAudio?.port.close();
+    } catch {}
+    this.pendingAudio = offer;
+    void this.attachNativeAudio();
+  }
+
+  private async attachNativeAudio() {
+    const lp = this.main?.localParticipant;
+    const offer = this.pendingAudio;
+    if (!offer || !lp?.getTrackPublication(Track.Source.ScreenShare)) return;
+    this.pendingAudio = null;
+    this.stopNativeAudio(false);
+    const na = new NativeScreenAudio(offer);
+    this.nativeAudio = na;
+    try {
+      const track = await na.start();
+      if (this.nativeAudio !== na || !lp.getTrackPublication(Track.Source.ScreenShare)) throw new Error('a tela parou antes do som');
+      await lp.publishTrack(track, { source: Track.Source.ScreenShareAudio, ...SCREEN_AUDIO_PUBLISH });
+    } catch (e) {
+      console.warn('[av] som da tela', e);
+      if (this.nativeAudio === na) this.stopNativeAudio();
+    }
+    this.pushLocal();
+  }
+
+  /** Para o som da tela vindo do app (e, com tellApp, a captura no computador). */
+  private stopNativeAudio(tellApp = true) {
+    const na = this.nativeAudio;
+    this.nativeAudio = null;
+    const pending = this.pendingAudio;
+    this.pendingAudio = null;
+    try {
+      pending?.port.close();
+    } catch {}
+    if (na) {
+      const lp = this.main?.localParticipant;
+      const pub = lp?.getTrackPublication(Track.Source.ScreenShareAudio);
+      if (lp && pub?.track && pub.track.mediaStreamTrack === na.track) void lp.unpublishTrack(pub.track).catch(() => {});
+      na.stop();
+    }
+    if (tellApp && (na || pending)) desktop?.stopScreenAudio?.();
   }
 
   /** Troca a qualidade do compartilhamento de tela. Se você já está compartilhando, vale na hora (sem escolher a tela de novo). */

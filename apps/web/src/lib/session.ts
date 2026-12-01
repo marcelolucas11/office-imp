@@ -115,5 +115,11 @@ export interface DesktopBridge {
   onUpdateState: (cb: (state: { status: string; version?: string; message?: string }) => void) => () => void;
   notify: (title: string, body: string) => void;
   changeServer: () => void;
+  /** Versões novas do app: o som da tela compartilhada vem do app (janela → só o som dela; tela inteira → o PC todo, menos o escritório). */
+  screenAudio?: boolean;
+  /** Versões novas do app: encerra a captura do som da tela. */
+  stopScreenAudio?: () => void;
+  /** Versões novas do app: avisos para mostrar na página (ex.: 'screen-audio-old-os'). */
+  onNotice?: (cb: (code: string) => void) => () => void;
 }
 export const desktop: DesktopBridge | null = (window as any).officeImp ?? null;
