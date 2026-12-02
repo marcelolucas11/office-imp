@@ -96,18 +96,36 @@ export class Rt {
     const rt = new Rt();
     const client = new Client(`${base}/rt`);
     rt.room = await client.joinOrCreate('office', { officeId: enter.json.office.id, ticket: enter.json.ticket, ...opts });
-    rt.room.onMessage('*', (type, data) => {
+    rt.bindRoom();
+    rt.init = await rt.next('init');
+    return rt;
+  }
+
+  private bindRoom() {
+    this.room.onMessage('*', (type, data) => {
       const t = String(type);
-      rt.log.push({ type: t, data });
-      for (const w of [...rt.waiters]) {
+      this.log.push({ type: t, data });
+      for (const w of [...this.waiters]) {
         if (w.type === t && w.pred(data)) {
-          rt.waiters.splice(rt.waiters.indexOf(w), 1);
+          this.waiters.splice(this.waiters.indexOf(w), 1);
           w.resolve(data);
         }
       }
     });
-    rt.init = await rt.next('init');
-    return rt;
+  }
+
+  /** Derruba a conexão sem aviso (como uma queda de Wi-Fi). Devolve o token para reconectar. */
+  drop(): string {
+    const token = this.room.reconnectionToken;
+    (this.room as any).connection.close(4100);
+    return token;
+  }
+
+  /** Reconecta com o token da conexão que caiu (o que o app faz sozinho). */
+  async reconnect(base: string, token: string) {
+    this.room = await new Client(`${base}/rt`).reconnect(token);
+    this.bindRoom();
+    this.init = await this.next('init');
   }
 
   /** Espera a próxima mensagem do tipo (considera também as já recebidas e ainda não consumidas). */

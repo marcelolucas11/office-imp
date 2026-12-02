@@ -8,7 +8,9 @@ import { useGame } from '../game/store';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/session';
+import { serverNow, telemetry } from '../lib/telemetry';
 import { AudioNotStarted, MicMeter, NoiseReducer, type MicFilter } from './micAudio';
+import { SLOW_CONNECT_MS, rtcMonitor } from './rtcMonitor';
 
 export interface PeerMedia {
   id: string;
@@ -254,6 +256,8 @@ class AvManager {
   private wanted = new WeakMap<RemoteTrackPublication, boolean>();
   private audioEls = new Set<HTMLMediaElement>();
   private lastMedia = '';
+  /** Falhas seguidas ao conectar o áudio e vídeo (para registrar uma vez só, com quanto tempo levou). */
+  private failing: { since: number; attempts: number } | null = null;
   /** Microfone e câmera que continuam abertos durante a troca de sala (área aberta ↔ área privada). */
   private carried: { mic: LocalTrack | null; cam: LocalTrack | null } = { mic: null, cam: null };
 
@@ -348,15 +352,31 @@ class AvManager {
         this.pushLocal();
       } else {
         useAv.setState({ conn: 'connecting', room: want });
+        const t0 = performance.now();
         try {
           await this.joinMain(office.id, want);
           this.current = want;
           useAv.setState({ conn: 'on' });
+          const took = Math.round(performance.now() - t0);
+          if (this.failing) {
+            telemetry.event('rtc_connect_slow', {
+              durationMs: serverNow() - this.failing.since,
+              reason: `Conectou depois de ${this.failing.attempts + 1} tentativas`,
+              detail: { attempts: this.failing.attempts + 1, room: want === 'open' ? 'open' : 'private' },
+            });
+            this.failing = null;
+          } else if (took >= SLOW_CONNECT_MS) {
+            telemetry.event('rtc_connect_slow', { durationMs: took, reason: `Levou ${Math.round(took / 1000)} s para entrar na sala de áudio e vídeo`, detail: { room: want === 'open' ? 'open' : 'private' } });
+          }
         } catch (e) {
           console.warn('[av] não conectou', errMsg(e));
           this.main = null;
           this.current = '';
           useAv.setState({ conn: 'error' });
+          if (!this.failing) {
+            this.failing = { since: serverNow(), attempts: 1 };
+            telemetry.event('rtc_connect_fail', { reason: errMsg(e).slice(0, 200), detail: { room: want === 'open' ? 'open' : 'private', online: navigator.onLine } });
+          } else this.failing.attempts++;
           this.scheduleRetry();
         }
       }
@@ -403,6 +423,7 @@ class AvManager {
     this.bind(room, false);
     await room.connect(url, token, { autoSubscribe: roomId !== 'open' });
     this.main = room;
+    rtcMonitor.attach(room);
     useAv.setState({ blocked: !room.canPlaybackAudio });
     const { mic, cam } = this.carried;
     this.carried = { mic: null, cam: null };
@@ -435,6 +456,7 @@ class AvManager {
   private async leaveMain(keep = false) {
     const room = this.main;
     this.main = null;
+    rtcMonitor.detach();
     if (room || !keep) this.dropCarried();
     if (room) {
       const lp = room.localParticipant;
@@ -522,13 +544,15 @@ class AvManager {
       })
       .on(RoomEvent.LocalTrackUnpublished, () => this.pushLocal())
       .on(RoomEvent.AudioPlaybackStatusChanged, () => useAv.setState({ blocked: !room.canPlaybackAudio }))
-      .on(RoomEvent.Disconnected, () => {
+      .on(RoomEvent.Disconnected, (reason?: number) => {
         if (aux) {
           if (this.aux === room) this.aux = null;
           return;
         }
         if (this.main !== room) return;
-        // queda inesperada: tenta de novo
+        // queda inesperada (o LiveKit desistiu de reconectar sozinho): registra e tenta de novo
+        rtcMonitor.disconnected(reason);
+        rtcMonitor.detach();
         this.main = null;
         this.current = '';
         useAv.setState({ conn: 'connecting' });
@@ -647,6 +671,7 @@ class AvManager {
 
   private deviceError(e: unknown, kind: 'mic' | 'cam') {
     console.warn('[av] dispositivo', e);
+    telemetry.event('device_error', { reason: `${kind === 'mic' ? 'Microfone' : 'Câmera'}: ${errMsg(e).slice(0, 200)}`, detail: { kind, name: (e as Error)?.name ?? null } });
     if (kind === 'mic') this.want.mic = false;
     else this.want.cam = false;
     toast(kind === 'mic' ? t('av.micError', 'Não foi possível usar o microfone. Confira a permissão do navegador ou do sistema.') : t('av.camError', 'Não foi possível usar a câmera. Confira a permissão do navegador ou do sistema.'), 'error');

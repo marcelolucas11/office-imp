@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Room, type Client } from '@colyseus/core';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   CHAT_MAX_LEN,
+  CLIENT_LABEL,
   DEFAULT_AVATAR,
   DEFAULT_INTERACTION_DISTANCE,
   DESK_DECOR_TYPES,
@@ -59,6 +60,7 @@ import {
   type Role,
   type Status,
   type TrackedStatus,
+  wsCloseLabel,
 } from '@office-imp/shared';
 import { db, schema } from '../db';
 import { loadGuestSubject, loadUserSubject, canEnterOffice, inviteUsable, type Subject } from '../lib/auth';
@@ -69,6 +71,7 @@ import { audit } from '../lib/audit';
 import { lkRoomName, muteInLkRoom, removeFromLkRoom, type RemoteMuteKind } from '../services/livekit';
 import { hub } from './hub';
 import { Tracker, applySleepReport } from './tracker';
+import { logNet } from '../services/telemetry';
 
 interface Runtime {
   state: PlayerState;
@@ -84,7 +87,17 @@ interface Runtime {
   buckets: Map<string, { tokens: number; at: number }>;
   /** Motivo da saída avisado pelo cliente antes de fechar a conexão (tampa, suspensão, botão Sair…). */
   bye?: { reason: EndReason; at?: number };
+  /** 'mac', 'win', 'linux' ou 'web'. */
+  clientKind: string | null;
+  /** A conexão caiu neste instante e o servidor está esperando a pessoa voltar (sem tirá-la da call). */
+  dropAt?: number;
 }
+
+/**
+ * Quanto tempo o servidor segura a pessoa no escritório (e na call) depois que a conexão cai sem
+ * aviso. Uma piscada no Wi-Fi não derruba mais ninguém: o app reconecta e continua de onde estava.
+ */
+export const RECONNECT = { seconds: 30 };
 
 /** Motivos que o cliente pode informar (os outros são definidos só pelo servidor). */
 const CLIENT_END_REASONS = new Set<EndReason>(['left', 'closed', 'lid', 'sleep_idle', 'sleep', 'sleep_detected', 'shutdown']);
@@ -195,14 +208,41 @@ export class OfficeRoom extends Room {
   }
 
   async onJoin(client: Client, options: any, subject: Subject) {
+    const joinReason: StartReason = START_REASONS.includes(options?.reason) ? options.reason : 'open';
+    const clientKind = CLIENTS.has(options?.client) ? String(options.client) : null;
     const existing = this.players.get(subject.id);
-    if (existing) {
+    let rejoinFrom: number | null = null;
+    if (existing?.dropAt) {
+      // a mesma pessoa voltando por uma entrada nova enquanto o servidor ainda esperava a reconexão
+      rejoinFrom = existing.dropAt;
+      await this.removePlayer(subject.id, existing.client, 'connection_lost', existing.dropAt);
+    } else if (existing) {
       existing.client.send('kick', { reason: 'other_session' });
       this.removePlayer(subject.id, existing.client, 'other_session');
       existing.client.leave(4001);
+      const where = (k: string | null) => (k ? (CLIENT_LABEL[k] ?? k) : 'outro lugar');
+      void logNet({
+        officeId: this.officeId,
+        subjectId: subject.id,
+        subjectName: subject.name,
+        client: existing.clientKind,
+        kind: 'other_session',
+        reason: `Estava no ${where(existing.clientKind)} e abriu no ${where(clientKind)}`,
+        detail: { from: existing.clientKind, to: clientKind },
+      });
     }
-    const joinReason: StartReason = START_REASONS.includes(options?.reason) ? options.reason : 'open';
-    const clientKind = CLIENTS.has(options?.client) ? String(options.client) : null;
+    if (rejoinFrom === null && joinReason === 'reconnect') rejoinFrom = await this.lastDropEnd(subject.id);
+    if (rejoinFrom !== null) {
+      void logNet({
+        officeId: this.officeId,
+        subjectId: subject.id,
+        subjectName: subject.name,
+        client: clientKind,
+        kind: 'ws_rejoin',
+        durationMs: Date.now() - rejoinFrom,
+        reason: 'A reconexão rápida não deu certo; entrou de novo no escritório',
+      });
+    }
     // o computador suspendeu e a conexão só caiu depois: corrige a saída anterior para o instante certo
     const slept = options?.slept;
     if (slept && CLIENT_END_REASONS.has(slept.reason) && slept.reason !== 'left' && slept.reason !== 'closed') {
@@ -258,13 +298,22 @@ export class OfficeRoom extends Room {
       epoch: 0,
       whiteboards: new Set(),
       buckets: new Map(),
+      clientKind,
     });
     this.tracker.join({ id: subject.id, name: subject.name, role: subject.role }, 'AVAILABLE', { reason: joinReason, client: clientKind });
 
+    await this.sendInit(client, subject.id, deskId, false);
+    this.broadcast('join', state, { except: client });
+    this.broadcastDesks();
+    this.avDirty = true;
+  }
+
+  /** Estado completo do escritório para quem entrou (ou voltou de uma queda rápida: `resumed`). */
+  private async sendInit(client: Client, subjectId: string, deskId: string | null, resumed: boolean) {
     let myDeskItems: any[] = [];
     if (deskId) myDeskItems = await this.deskItemsFor(deskId);
     client.send('init', {
-      me: subject.id,
+      me: subjectId,
       players: [...this.players.values()].map((p) => p.state),
       desks: this.desksWithOnline(),
       music: [...this.music.values()],
@@ -273,18 +322,73 @@ export class OfficeRoom extends Room {
       mapVersionId: this.mapVersionId,
       myDeskItems,
       now: Date.now(),
+      resumed,
     });
-    this.broadcast('join', state, { except: client });
-    this.broadcastDesks();
-    this.avDirty = true;
+  }
+
+  /** Quando foi a última saída por queda de conexão desta pessoa (nos últimos 15 min). */
+  private async lastDropEnd(subjectId: string): Promise<number | null> {
+    try {
+      const [last] = await db()
+        .select({ end: schema.presenceSessions.end, reason: schema.presenceSessions.endReason })
+        .from(schema.presenceSessions)
+        .where(and(eq(schema.presenceSessions.officeId, this.officeId), eq(schema.presenceSessions.subjectId, subjectId)))
+        .orderBy(desc(schema.presenceSessions.start))
+        .limit(1);
+      if (last?.end && last.reason === 'connection_lost' && Date.now() - last.end < 15 * 60_000) return last.end;
+    } catch {}
+    return null;
   }
 
   async onLeave(client: Client, consented?: boolean) {
-    for (const [id, p] of this.players) {
-      if (p.client === client) {
-        this.removePlayer(id, client, p.bye?.reason ?? (consented ? 'left' : 'connection_lost'), p.bye?.at);
+    let id: string | null = null;
+    let p: Runtime | undefined;
+    for (const [k, r] of this.players) {
+      if (r.client === client) {
+        id = k;
+        p = r;
         break;
       }
+    }
+    if (!id || !p) return;
+    if (consented || p.bye) {
+      this.removePlayer(id, client, p.bye?.reason ?? 'left', p.bye?.at);
+      return;
+    }
+    // o servidor está desligando (atualização/reinício): não há o que esperar
+    if ((this as unknown as { _internalState: number })._internalState === 2) {
+      this.removePlayer(id, client, 'server_restart');
+      return;
+    }
+    // queda sem aviso: segura a pessoa no escritório e na call enquanto o app tenta reconectar
+    const dropAt = Date.now();
+    const code = Number((client as any).ref?._closeCode) || null;
+    p.dropAt = dropAt;
+    p.state.weak = true;
+    this.broadcast('update', { id, patch: { weak: true } });
+    const who = { officeId: this.officeId, subjectId: id, subjectName: p.state.name, client: p.clientKind };
+    void logNet({ ...who, kind: 'ws_drop', reason: `Conexão ${wsCloseLabel(code)}`, detail: { code, inCall: this.tracker.inCall(id), area: p.state.areaId } });
+    try {
+      const next = await this.allowReconnection(client, RECONNECT.seconds);
+      // trocado por uma entrada nova enquanto esperava (onJoin já cuidou)
+      if (this.players.get(id) !== p || p.client !== client) {
+        next.leave(4003);
+        return;
+      }
+      p.client = next;
+      p.dropAt = undefined;
+      p.bye = undefined;
+      p.state.weak = false;
+      void logNet({ ...who, kind: 'ws_resumed', durationMs: Date.now() - dropAt, reason: 'Voltou sem sair do escritório nem da call' });
+      this.broadcast('update', { id, patch: { weak: false } }, { except: next });
+      await this.sendInit(next, id, p.state.deskId, true);
+      // reenvia a visão de áudio e vídeo (as mensagens da queda se perderam)
+      this.lastViews.delete(id);
+      this.avDirty = true;
+    } catch {
+      if (this.players.get(id) !== p || p.client !== client) return;
+      void logNet({ ...who, kind: 'ws_lost', durationMs: Date.now() - dropAt, reason: `Não voltou em ${RECONNECT.seconds} s: saiu do escritório e da call` });
+      this.removePlayer(id, client, 'connection_lost', dropAt);
     }
   }
 
@@ -294,12 +398,13 @@ export class OfficeRoom extends Room {
     hub.unregister(this);
   }
 
-  private removePlayer(id: string, client: Client, reason: EndReason = 'left', at?: number) {
+  /** Tira a pessoa do escritório. A promessa termina quando a saída foi gravada no banco. */
+  private removePlayer(id: string, client: Client, reason: EndReason = 'left', at?: number): Promise<void> {
     const p = this.players.get(id);
-    if (!p || p.client !== client) return;
+    if (!p || p.client !== client) return Promise.resolve();
     this.players.delete(id);
     this.lastViews.delete(id);
-    this.tracker.leave(id, reason, at);
+    const saved = this.tracker.leave(id, reason, at);
     if (p.kind === 'user') {
       db()
         .update(schema.officeMembers)
@@ -312,6 +417,7 @@ export class OfficeRoom extends Room {
     this.broadcast('leave', { id });
     this.broadcastDesks();
     this.avDirty = true;
+    return saved;
   }
 
   // ---------- utilidades ----------

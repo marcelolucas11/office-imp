@@ -7,6 +7,8 @@ import { config } from '../src/config';
 import { totpCode } from '../src/lib/crypto';
 import { setMailTestMode, testOutbox } from '../src/lib/mailer';
 import { hub } from '../src/realtime/hub';
+import { RECONNECT } from '../src/realtime/office-room';
+import { health, recordBoot } from '../src/services/telemetry';
 import { recorder } from '../src/services/meetings';
 import { transcriber } from '../src/services/transcribe';
 import { resetLoginLimiter } from '../src/routes/auth';
@@ -719,9 +721,10 @@ describe('tempo real', () => {
     const sleptAt = Date.now() - 50;
     await sleep(100);
     (adm.room as any).connection.close(4100);
-    await a.next('leave', (d) => d.id === admin.id);
-    await sleep(150);
+    // o servidor segura a pessoa (avatar com "conexão instável") esperando a reconexão
+    await a.next('update', (d) => d.id === admin.id && d.patch.weak === true);
     adm = await Rt.join(srv.url, admin.http, slug, { reason: 'resume', slept: { at: sleptAt, reason: 'sleep_idle' } });
+    await a.next('leave', (d) => d.id === admin.id);
     await sleep(150);
     s1 = await stats();
     const fixed = s1.sessions[s1.sessions.length - 2];
@@ -736,6 +739,132 @@ describe('tempo real', () => {
     const off = (await admin.http.get(`/api/offices/${officeId}/analytics`)).json.rows.find((r: any) => r.id === admin.id);
     expect(off.sleepExits).toBeGreaterThanOrEqual(2);
     expect(off.idleMs).toBeGreaterThan(0);
+  });
+
+  it('queda rápida de conexão: volta sozinho sem sair do escritório nem da call, e o painel registra', async () => {
+    const spot = openSpot();
+    a.send('teleport', spot);
+    b.send('teleport', { x: spot.x + 1, y: spot.y });
+    await a.next<AvView>('av', (d: AvView) => d.peers.some((p) => p.id === bia.id));
+    a.clear();
+    const online = hub.onlineCount(officeId);
+    const token = b.drop();
+    // o avatar continua, marcado como "conexão instável"
+    await a.next('update', (d) => d.id === bia.id && d.patch.weak === true);
+    expect(hub.onlineCount(officeId)).toBe(online);
+    await sleep(200);
+    await b.reconnect(srv.url, token);
+    expect(b.init.resumed).toBe(true);
+    expect(b.init.players.find((p: any) => p.id === bia.id).weak).toBe(false);
+    await a.next('update', (d) => d.id === bia.id && d.patch.weak === false);
+    // ninguém saiu e a call seguiu
+    expect(a.log.some((m) => m.type === 'leave' && m.data.id === bia.id)).toBe(false);
+    await b.next<AvView>('av', (d: AvView) => d.peers.some((p) => p.id === ana.id));
+    b.send('chat', { scope: 'all', text: 'voltei' });
+    await a.next('chat', (m) => m.text === 'voltei');
+    await sleep(150);
+    const r = (await admin.http.get(`/api/offices/${officeId}/net`)).json;
+    const mine = r.events.filter((e: any) => e.subjectId === bia.id);
+    expect(mine.map((e: any) => e.kind)).toEqual(expect.arrayContaining(['ws_drop', 'ws_resumed']));
+    const drop = mine.find((e: any) => e.kind === 'ws_drop');
+    expect(drop.reason).toContain('código 4100');
+    expect(drop.detail.inCall).toBe(true);
+    expect(mine.find((e: any) => e.kind === 'ws_resumed').durationMs).toBeGreaterThanOrEqual(150);
+    expect(r.summary.resumed).toBeGreaterThanOrEqual(1);
+    expect(r.people.find((p: any) => p.subjectId === bia.id).officeDrops).toBeGreaterThanOrEqual(1);
+    // funcionária não vê o painel
+    expect((await ana.http.get(`/api/offices/${officeId}/net`)).status).toBe(403);
+  });
+
+  it('queda longa: depois do prazo sai do escritório; ao voltar, o painel mostra quanto tempo ficou fora', async () => {
+    RECONNECT.seconds = 1;
+    try {
+      b.drop();
+      await a.next('update', (d) => d.id === bia.id && d.patch.weak === true);
+      await a.next('leave', (d) => d.id === bia.id, 4000);
+      expect(hub.room(officeId)?.players.has(bia.id)).toBe(false);
+      b = await Rt.join(srv.url, bia.http, slug, { reason: 'reconnect', client: 'web' });
+      await sleep(150);
+      const r = (await admin.http.get(`/api/offices/${officeId}/net?subject=${bia.id}`)).json;
+      const kinds = r.events.map((e: any) => e.kind);
+      expect(kinds).toEqual(expect.arrayContaining(['ws_lost', 'ws_rejoin']));
+      expect(r.events.every((e: any) => e.subjectId === bia.id)).toBe(true);
+      expect(r.events.find((e: any) => e.kind === 'ws_rejoin').durationMs).toBeGreaterThanOrEqual(1000);
+      const s = (await admin.http.get(`/api/offices/${officeId}/analytics/person/${bia.id}`)).json;
+      expect(s.sessions[s.sessions.length - 2].endReason).toBe('connection_lost');
+    } finally {
+      RECONNECT.seconds = 30;
+    }
+  });
+
+  it('abrir em dois lugares derruba a sessão anterior e fica registrado', async () => {
+    const again = await Rt.join(srv.url, ana.http, slug, { client: 'web' });
+    expect((await a.next('kick')).reason).toBe('other_session');
+    a = again;
+    await sleep(150);
+    const r = (await admin.http.get(`/api/offices/${officeId}/net?subject=${ana.id}`)).json;
+    const ev = r.events.find((e: any) => e.kind === 'other_session');
+    expect(ev.reason).toContain('navegador');
+    expect(r.diagnosis.some((d: any) => d.title.includes('dois lugares'))).toBe(true);
+  });
+
+  it('telemetria do app: eventos de áudio/vídeo e qualidade da call viram diagnóstico e CSV', async () => {
+    const now = Date.now();
+    const sample = (i: number) => ({ at: now - (4 - i) * 30_000, rttMs: 120, jitterMs: 25, inLossPct: 8, outLossPct: 1, concealPct: 6, outKbps: 900, transport: 'tcp', quality: 'poor', limit: 'bandwidth', wsRttMs: 80, net: '4g' });
+    const res = await ana.http.post('/api/telemetry', {
+      officeId,
+      client: 'win',
+      events: [
+        { kind: 'rtc_reconnecting', at: now - 5000, reason: 'mídia caiu' },
+        { kind: 'rtc_reconnected', at: now - 2500, durationMs: 2500 },
+        { kind: 'server_crash', at: now },
+        { kind: 'net_offline', at: now - 3 * 86400_000 },
+      ],
+      samples: [0, 1, 2, 3].map(sample),
+    });
+    expect(res.status).toBe(200);
+    // só os tipos do app, e só horários recentes
+    expect(res.json).toMatchObject({ events: 2, samples: 4 });
+    expect((await ana.http.post('/api/telemetry', { officeId: 'outro', events: [] })).status).toBe(403);
+    const r = (await admin.http.get(`/api/offices/${officeId}/net`)).json;
+    const p = r.people.find((x: any) => x.subjectId === ana.id);
+    expect(p).toMatchObject({ transport: 'tcp', avgInLossPct: 8, avgConcealPct: 6, poorPct: 100, client: 'win' });
+    expect(p.avDrops).toBeGreaterThanOrEqual(1);
+    expect(r.diagnosis.some((d: any) => d.title.includes('UDP'))).toBe(true);
+    expect(r.diagnosis.some((d: any) => d.title.includes('picotado'))).toBe(true);
+    expect(r.events.some((e: any) => e.kind === 'server_crash' && e.subjectId === ana.id)).toBe(false);
+    const av = (await admin.http.get(`/api/offices/${officeId}/net?group=av`)).json;
+    expect(av.events.length).toBeGreaterThan(0);
+    expect(av.events.every((e: any) => e.group === 'av')).toBe(true);
+    const csv = await admin.http.get(`/api/offices/${officeId}/net.csv`);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toContain('Áudio e vídeo reconectando');
+    expect(csv.text.split('\n')[0]).toContain('motivo');
+  });
+
+  it('saúde do servidor e início: amostra a VPS, percebe serviço fora e diferencia atualização de queda', async () => {
+    const s1 = await health.tick();
+    expect(s1?.dbMs).toBeTypeOf('number');
+    expect(s1?.online).toBeGreaterThanOrEqual(2);
+    expect(s1?.memPct).toBeGreaterThan(0);
+    // sem LiveKit no teste: 2 amostras sem resposta abrem o incidente
+    await health.tick();
+    const now = (await admin.http.get(`/api/offices/${officeId}/net/now`)).json;
+    expect(now.open.down.some((d: any) => d.dep === 'livekit')).toBe(true);
+    const t = Date.now();
+    await recordBoot({ heartbeat: t - 40_000, shutdown: { at: t - 30_000 }, update: { at: t - 60_000, to: '9.9.9' }, lastVersion: '0.0.1', crash: null }, t);
+    await recordBoot({ heartbeat: t - 90_000, shutdown: null, update: null, lastVersion: config.version, crash: null }, t);
+    await recordBoot({ heartbeat: t - 20_000, shutdown: null, update: null, lastVersion: config.version, crash: { at: t - 15_000, kind: 'uncaughtException', message: 'falhou X' } }, t);
+    const r = (await admin.http.get(`/api/offices/${officeId}/net?group=server`)).json;
+    const kinds = r.events.map((e: any) => e.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['server_restart', 'server_crash', 'dep_down']));
+    expect(r.events.find((e: any) => e.kind === 'server_restart').reason).toContain('Atualização');
+    expect(r.events.find((e: any) => e.kind === 'server_restart').durationMs).toBe(30_000);
+    expect(r.events.some((e: any) => e.kind === 'server_crash' && e.reason.includes('falhou X'))).toBe(true);
+    expect(r.events.some((e: any) => e.kind === 'server_crash' && e.durationMs === 90_000)).toBe(true);
+    expect(r.events.every((e: any) => e.global)).toBe(true);
+    expect(r.health.length).toBeGreaterThanOrEqual(2);
+    expect(r.diagnosis.some((d: any) => d.title.includes('caiu'))).toBe(true);
   });
 
   it('look da mesa: Dono e Admin mudam o de qualquer mesa ocupada; mesa livre não tem', async () => {

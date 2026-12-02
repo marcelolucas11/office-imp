@@ -5,6 +5,7 @@ import { and, eq, isNull, lt } from 'drizzle-orm';
 import { EncodedFileOutput, EncodedFileType, TrackSource, TrackType } from 'livekit-server-sdk';
 import { can, formatDuration, isAdminRole, type Role } from '@office-imp/shared';
 import { config } from '../config';
+import { purgeTelemetry } from './telemetry';
 import { db, schema } from '../db';
 import { newId } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
@@ -274,6 +275,7 @@ export function registerMeetingJobs() {
       await db().delete(schema.chatMessages).where(and(eq(schema.chatMessages.officeId, office.id), lt(schema.chatMessages.createdAt, chatCut)));
     }
     await db().delete(schema.sessions).where(lt(schema.sessions.expiresAt, Date.now()));
+    await purgeTelemetry().catch((e) => console.error('[limpeza] telemetria', e));
   });
 }
 

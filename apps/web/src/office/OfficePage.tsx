@@ -181,6 +181,18 @@ function TopLeft() {
   );
 }
 
+/** A conexão caiu e o app está voltando sozinho: aviso discreto, sem tirar ninguém do escritório nem da call. */
+function LinkBanner() {
+  const weak = useGame((s) => s.link === 'weak');
+  if (!weak) return null;
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/70 bg-panel/95 px-4 py-1.5 text-xs text-amber-200 shadow-lg" data-testid="link-weak" role="status">
+      <Spinner className="h-3.5 w-3.5" />
+      {t('office.linkWeak', 'Conexão instável — reconectando… Você continua no escritório e na call.')}
+    </div>
+  );
+}
+
 function Hint() {
   const hint = useGame((s) => s.hint);
   const buildMode = useGame((s) => s.buildMode);
@@ -337,6 +349,7 @@ export default function OfficePage() {
       {phase === 'online' ? (
         <>
           <VideoBar />
+          <LinkBanner />
           <TopLeft />
           <MiniMap />
           <SidePanel />

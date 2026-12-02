@@ -69,6 +69,14 @@ Todos os horários são registrados pelo servidor. No primeiro acesso, cada pess
 **aviso de transparência** dizendo o que é registrado; o texto é editável pelo Dono em
 *Escritórios → Configurações*.
 
+## Conexão e quedas
+
+Registro de cada queda (data, hora, pessoa, motivo e quanto durou), saúde da VPS a cada 30 s (CPU, CPU
+roubada pela Contabo, memória, atraso do app, LiveKit, banco), qualidade da call de cada pessoa (ping,
+perda, áudio picotado, UDP/TCP) e um diagnóstico que aponta se o problema está no servidor ou na internet
+de alguém. Filtros por tipo, gravidade, pessoa e "só quedas"; exporta CSV; guarda 30 dias. Detalhes,
+causas e como ligar o TURN: [CONEXAO.md](CONEXAO.md).
+
 ## Escritórios
 
 - **Criar escritório** — o assistente pergunta o nome, o tamanho (1–10, 11–21 ou personalizado),

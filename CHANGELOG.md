@@ -3,6 +3,45 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.11.0 — 01/12/2026 — Quedas nas calls corrigidas e nova área "Conexão e quedas" no Painel do ADM
+
+- **Uma piscada na internet não derruba mais a call.** Antes, quando a conexão com o escritório caía por um
+  instante, o servidor tirava a pessoa na hora: o avatar sumia, ela saía da call e o app recarregava o
+  escritório do zero (2 a 15 s fora). Agora o servidor segura a pessoa no escritório **e na call** por até
+  30 s, e o app volta sozinho para a mesma sessão. Aparece só um aviso discreto ("Conexão instável —
+  reconectando… Você continua no escritório e na call") e, para os outros, "📶 reconectando" ao lado do nome.
+  Se não voltar em 30 s, sai como antes e o tempo fora fica registrado.
+- **Nova seção "Conexão e quedas" no Painel do ADM** (📶):
+  - **Servidor agora:** CPU da VPS, **CPU roubada** pela Contabo, memória, atraso do app, LiveKit, banco e
+    quantas pessoas estão online e em call (medido a cada 30 s).
+  - **Diagnóstico automático:** servidor que caiu ou reiniciou (e por quê: atualização, erro, falta de
+    memória ou VPS reiniciada), quedas coletivas, CPU no limite, uma pessoa que cai muito mais que as outras,
+    rede sem UDP, áudio picotado, computador no limite, escritório aberto em dois lugares.
+  - **Gráficos:** quedas por hora (ou por dia) por tipo; saúde da VPS no tempo.
+  - **Por pessoa:** quedas, quantas voltaram sozinhas, tempo fora, ping, perda, picote, % de call ruim,
+    UDP/TCP/relay e app.
+  - **Registro:** data, hora, pessoa, o que aconteceu, motivo e duração, com filtros e **Exportar CSV**.
+    Guarda 30 dias.
+- **Telemetria no app:** o app mede a call a cada 30 s (ping, perda, oscilação, áudio remendado, UDP/TCP,
+  o que limitou o vídeo) e avisa quando o áudio e vídeo reconecta ou cai, quando o computador fica sem
+  internet e quando o microfone ou a câmera dão erro. O que acontece sem internet fica guardado e é enviado
+  na volta. Nada do conteúdo da conversa é medido.
+- **Abrir o escritório em dois lugares** (app e navegador) continua derrubando a sessão anterior, mas agora
+  fica registrado e aparece no diagnóstico.
+- **Prioridade de CPU para as calls** (`docker-compose.yml`): o LiveKit vem antes de tudo, depois o app; a
+  transcrição e a gravação cedem a vez quando a VPS aperta.
+- **TURN opcional pela porta 443** para redes que bloqueiam UDP — desligado por padrão; passo a passo em
+  `docs/CONEXAO.md`.
+
+### Antes de atualizar
+
+- **Servidor:** o botão **Atualizar servidor** já traz a reconexão de 30 s e o painel novo (as tabelas são
+  criadas sozinhas). A prioridade de CPU e o TURN ficam no `docker-compose.yml`: para aplicar, rode uma vez
+  `cd /opt/office-imp && ./update.sh` na VPS, fora do horário (as calls caem por alguns segundos).
+- **Apps:** nada a instalar. O app do Mac e do Windows abre a página do servidor, então a reconexão sem
+  sair da call e a medição da call valem para todos assim que o servidor for atualizado (quem estiver com o
+  app aberto recebe na próxima vez que ele recarregar).
+
 ## 1.10.0 — 27/11/2026 — Tampa fechada e suspensão tiram o avatar do escritório; estatísticas novas por pessoa
 
 - **Fechou a tampa ou o computador dormiu: o avatar sai do escritório na hora.** No app do Mac e do

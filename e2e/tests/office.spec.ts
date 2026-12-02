@@ -545,6 +545,36 @@ test('Painel do ADM dentro do escritório: abre por cima do mapa sem desconectar
   expect(await owner.evaluate(() => (window as any).__adminMark)).toBe(1);
 });
 
+test('queda rápida de conexão: volta sozinho sem sair do escritório nem da call, e o painel registra', async () => {
+  await owner.goto(`/o/${slug}`);
+  await online(owner);
+  const id = await myId(owner);
+  await owner.evaluate(() => ((window as any).__dropMark = 1));
+  // derruba a conexão do escritório sem aviso (como uma piscada no Wi-Fi)
+  await owner.evaluate(() => (window as any).__oi.net.room.connection.close(4100));
+  await expect(owner.getByTestId('link-weak')).toBeVisible();
+  await expect(owner.locator('[data-testid=office][data-phase=online]')).toBeVisible();
+  // os outros continuam vendo a pessoa, marcada como reconectando
+  await expect.poll(() => game(emp, `g.players['${id}']?.weak === true`)).toBe(true);
+  // volta sozinho para a mesma sessão, sem recarregar a página
+  await expect(owner.getByTestId('link-weak')).toBeHidden({ timeout: 30_000 });
+  await expect.poll(() => game(emp, `g.players['${id}']?.weak === false`)).toBe(true);
+  expect(await game(owner, 'g.meId')).toBe(id);
+  expect(await owner.evaluate(() => (window as any).__dropMark)).toBe(1);
+  await send(owner, 'chat', { scope: 'all', text: 'voltei sem cair' });
+  await expect.poll(() => game(emp, `g.chat.some((m) => m.text === 'voltei sem cair')`)).toBe(true);
+  // o Painel do ADM → Conexão e quedas mostra a queda e a volta
+  await owner.getByRole('button', { name: 'Mais opções' }).click();
+  await owner.getByTestId('open-admin').click();
+  const panel = owner.getByTestId('admin-embedded');
+  await panel.getByRole('button', { name: /Conexão e quedas/ }).click();
+  await expect(panel.getByTestId('net-page')).toBeVisible();
+  await expect(panel.getByTestId('net-log')).toContainText('Reconectou sozinho, sem sair da call');
+  await expect(panel.getByTestId('net-log')).toContainText('Conexão com o escritório caiu');
+  await expect(panel.getByTestId('net-now')).toBeVisible();
+  await panel.getByTestId('admin-close').click();
+});
+
 test('“Atualizar todos agora” avisa quem está conectado', async () => {
   const r = await api(owner, 'post', '/api/admin/update/clients');
   expect(r.online).toBeGreaterThanOrEqual(1);

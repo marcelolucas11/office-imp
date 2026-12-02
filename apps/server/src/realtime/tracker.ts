@@ -91,6 +91,16 @@ export class Tracker {
     }
   }
 
+  /** Quantas pessoas estão em call agora. */
+  inCallCount(): number {
+    const ids = new Set<string>();
+    for (const c of this.calls.values()) {
+      ids.add(c.a);
+      ids.add(c.b);
+    }
+    return ids.size;
+  }
+
   inCall(subjectId: string): boolean {
     for (const c of this.calls.values()) if (c.a === subjectId || c.b === subjectId) return true;
     return false;
@@ -100,32 +110,35 @@ export class Tracker {
    * Saída do escritório. `at` (relógio do servidor) permite fechar no instante em que o computador
    * suspendeu, e não quando a conexão caiu de fato.
    */
-  leave(subjectId: string, reason: EndReason = 'left', at?: number) {
+  leave(subjectId: string, reason: EndReason = 'left', at?: number): Promise<void> {
     const real = Date.now();
     const joined = this.joinedAt.get(subjectId) ?? real;
     const now = at && Number.isFinite(at) ? Math.max(joined, Math.min(real, at)) : real;
     this.joinedAt.delete(subjectId);
+    const writes: Promise<unknown>[] = [];
+    const w = (q: PromiseLike<unknown>) => writes.push(Promise.resolve(q).catch(log));
     const p = this.presence.get(subjectId);
     if (p) {
       this.presence.delete(subjectId);
-      db().update(schema.presenceSessions).set({ end: now, endReason: reason }).where(eq(schema.presenceSessions.id, p)).catch(log);
+      w(db().update(schema.presenceSessions).set({ end: now, endReason: reason }).where(eq(schema.presenceSessions.id, p)));
     }
     const idle = this.idle.get(subjectId);
     if (idle) {
       this.idle.delete(subjectId);
-      db().update(schema.idleIntervals).set({ end: now }).where(eq(schema.idleIntervals.id, idle)).catch(log);
+      w(db().update(schema.idleIntervals).set({ end: now }).where(eq(schema.idleIntervals.id, idle)));
     }
     const s = this.status.get(subjectId);
     if (s) {
       this.status.delete(subjectId);
-      db().update(schema.statusIntervals).set({ end: now }).where(eq(schema.statusIntervals.id, s.id)).catch(log);
+      w(db().update(schema.statusIntervals).set({ end: now }).where(eq(schema.statusIntervals.id, s.id)));
     }
     for (const [key, seg] of this.calls) {
       if (seg.a === subjectId || seg.b === subjectId) {
         this.calls.delete(key);
-        db().update(schema.callSegments).set({ end: now }).where(eq(schema.callSegments.id, seg.id)).catch(log);
+        w(db().update(schema.callSegments).set({ end: now }).where(eq(schema.callSegments.id, seg.id)));
       }
     }
+    return Promise.all(writes).then(() => undefined);
   }
 
   closeAll() {

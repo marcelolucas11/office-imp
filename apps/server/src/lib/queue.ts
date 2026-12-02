@@ -51,3 +51,15 @@ export async function stopQueue() {
   bull.connection.disconnect();
   bull = null;
 }
+
+/** Tempo de resposta do Redis (ms), ou null se não respondeu (ou se não há Redis configurado → undefined). */
+export async function redisPing(timeoutMs = 3000): Promise<number | null | undefined> {
+  if (!bull) return undefined;
+  const t0 = performance.now();
+  try {
+    await Promise.race([bull.connection.ping(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))]);
+    return Math.round(performance.now() - t0);
+  } catch {
+    return null;
+  }
+}
