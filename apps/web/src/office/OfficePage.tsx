@@ -14,6 +14,7 @@ import { ColorTab, hasVariants } from './ColorTab';
 import { BottomBar, MiniMap, SidePanel, VideoBar } from './Hud';
 import { CAM_KEY, MIC_KEY } from './kit';
 import { hintBottom, useBarChips } from './Dock';
+import { DeskEditBar } from './DeskEditBar';
 import { MiniMode } from './MiniMode';
 import { CalendarModal, CustomStatusModal, DeskModal, MyDeskModal, ObjectModal, ProfileModal, SettingsModal } from './Modals';
 import { AvatarModal } from './AvatarEditor';
@@ -236,6 +237,7 @@ function Hint() {
   const buildMode = useGame((s) => s.buildMode);
   const buildColor = useGame((s) => s.buildColor);
   const hide = useGame((s) => s.simplified || (s.mini && !s.miniExt) || Boolean(s.modal));
+  const deskEdit = useGame((s) => s.deskEdit);
   if (hide) return null;
   if (buildMode) {
     return (
@@ -255,7 +257,8 @@ function Hint() {
       </>
     );
   }
-  if (!hint) return null;
+  // editando a mesa no mapa: a barra da edição ocupa este lugar
+  if (!hint || deskEdit) return null;
   return (
     <div className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/10 bg-panel/95 px-4 py-1.5 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]" style={{ bottom }} data-testid="hint">
       {hint.text}
@@ -272,7 +275,7 @@ function Modals() {
     case 'desk':
       return <DeskModal deskId={modal.deskId} />;
     case 'myDesk':
-      return <MyDeskModal />;
+      return <MyDeskModal initialTab={modal.tab} decorId={modal.decorId} />;
     case 'profile':
       return <ProfileModal playerId={modal.playerId} />;
     case 'settings':
@@ -392,6 +395,7 @@ export default function OfficePage() {
           <MiniMap />
           <SidePanel />
           <Hint />
+          <DeskEditBar />
           <RadioDock />
           <BottomBar />
           <AdminOverlay />

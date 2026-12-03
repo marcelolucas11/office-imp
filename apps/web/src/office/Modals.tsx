@@ -22,7 +22,7 @@ import {
   parseYouTubeUrl,
   type MapObject,
 } from '@office-imp/shared';
-import { Badge, Button, Empty, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cx } from '@office-imp/ui';
+import { Badge, Button, Empty, Field, IconButton, Input, Modal, Select, Spinner, Tabs, Textarea, cx } from '@office-imp/ui';
 import { avatarPortrait } from '../game/art/avatar';
 import { objectIcon } from '../game/art/objects';
 import { net } from '../game/net';
@@ -32,7 +32,7 @@ import { t } from '../lib/i18n';
 import { toast, useSession } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
-import { Emo, EmoText } from '../lib/icons';
+import { Emo, EmoText, Ico } from '../lib/icons';
 
 const Whiteboard = lazy(() => import('./Whiteboard'));
 const close = () => useGame.setState({ modal: null });
@@ -211,7 +211,7 @@ function PickGrid({ title, items, current, onPick, testid, extra }: { title: str
   );
 }
 
-export function MyDeskModal({ initialTab = 'inbox' }: { initialTab?: 'inbox' | 'decor' } = {}) {
+export function MyDeskModal({ initialTab = 'inbox', decorId }: { initialTab?: 'inbox' | 'decor'; decorId?: string } = {}) {
   const items = useGame((s) => s.deskItems);
   const me = useGame((s) => s.players[s.meId]);
   const map = useGame((s) => s.map);
@@ -220,7 +220,7 @@ export function MyDeskModal({ initialTab = 'inbox' }: { initialTab?: 'inbox' | '
   const [type, setType] = useState(DESK_DECOR_TYPES[0]);
   // cor escolhida por tipo antes de colocar (a aba "Cor" e o ícone da paleta mostram)
   const [colors, setColors] = useState<Record<string, string>>({});
-  const [target, setTarget] = useState<BuildTarget>({ kind: 'desk' });
+  const [target, setTarget] = useState<BuildTarget>(decorId ? { kind: 'decor', id: decorId } : { kind: 'desk' });
   const [text, setText] = useState('');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -253,7 +253,8 @@ export function MyDeskModal({ initialTab = 'inbox' }: { initialTab?: 'inbox' | '
       props.url = url;
       props.title = title.trim();
     }
-    useGame.setState({ buildMode: type, buildProps: props, buildColor: colors[type] ?? null, modal: null });
+    // depois de colocar, continua editando a mesa no mapa (selecionar, arrastar, apagar)
+    useGame.setState({ buildMode: type, buildProps: props, buildColor: colors[type] ?? null, modal: null, deskEdit: true, deskSel: null });
     toast(t('mydesk.placeHint', 'Clique em um ponto da área verde da sua mesa para colocar o objeto.'), 'info');
   };
   const onFile = async (f?: File) => {
@@ -406,7 +407,19 @@ export function MyDeskModal({ initialTab = 'inbox' }: { initialTab?: 'inbox' | '
                 <span className="text-xs text-gold">{t('mydesk.rugCustomize', 'Cor')}</span>
               </button>
             ) : null}
-            <p className="text-xs text-muted">{t('mydesk.decorHelp', 'Escolha um objeto e depois clique na área da sua mesa. Limite de {{n}} objetos.', { n: MAX_DESK_DECOR })}</p>
+            <div className="flex items-center gap-3 rounded-xl border border-ok/40 bg-ok/[0.07] px-3 py-2.5" data-testid="build-edit-map">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-ok/15 text-ok">
+                <Ico name="move" size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{t('mydesk.editMap', 'Editar no mapa')}</span>
+                <span className="block text-xs text-muted">{t('mydesk.editMapHint', 'Selecione, arraste e apague os objetos direto na sua mesa. Del apaga o selecionado.')}</span>
+              </span>
+              <Button small onClick={() => useGame.setState({ modal: null, deskEdit: true, deskSel: null })} data-testid="build-edit-map-open">
+                {t('mydesk.editMapOpen', 'Editar no mapa')}
+              </Button>
+            </div>
+            <p className="text-xs text-muted">{t('mydesk.decorHelp2', 'Para pôr um objeto novo: escolha abaixo, clique em “Colocar na mesa” e depois na área verde. Limite de {{n}} objetos.', { n: MAX_DESK_DECOR })}</p>
             {groups.map(({ g, types }) => (
               <div key={g}>
                 <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{groupLabel(g)}</p>
@@ -458,9 +471,12 @@ export function MyDeskModal({ initialTab = 'inbox' }: { initialTab?: 'inbox' | '
                       <span className="min-w-0 flex-1 truncate">{o.props?.title || OBJECT_DEFS[o.type]?.label}</span>
                       {objectColors(o.type).length > 1 ? <span className="text-xs text-muted">{objColor(o)?.label}</span> : null}
                     </button>
-                    <Button small variant="subtle" onClick={() => net.send('decor:remove', { id: o.id })}>
-                      {t('app.remove', 'Remover')}
-                    </Button>
+                    <IconButton small tip={false} label={t('mydesk.showOnMap', 'Selecionar no mapa')} title={t('mydesk.showOnMap', 'Selecionar no mapa')} onClick={() => useGame.setState({ modal: null, deskEdit: true, deskSel: o.id })} data-testid={`build-select-${o.type}`}>
+                      <Ico name="move" size={16} />
+                    </IconButton>
+                    <IconButton small tip={false} tone="off" label={t('mydesk.removeOne', 'Apagar da mesa')} title={t('mydesk.removeOne', 'Apagar da mesa')} onClick={() => net.send('decor:remove', { id: o.id })} data-testid={`build-remove-${o.type}`}>
+                      <Ico name="trash" size={16} />
+                    </IconButton>
                   </div>
                 ))}
               </div>

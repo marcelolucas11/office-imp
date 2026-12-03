@@ -133,3 +133,16 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
 - **Barra, cartão e vídeos com seletores rasos** (`useShallow`): andar pelo mapa muda as posições a
   cada lote, e antes isso redesenhava a barra inteira e os vídeos.
 
+## Build Tool e Mapmaker 1.13.0 (03/12/2026)
+
+- **Edição da mesa no próprio mapa** (`deskEdit`/`deskSel` no store) em vez de só pela lista do modal:
+  o funcionário vê onde o objeto está e arrasta. A validação do lugar (`office/deskEdit.ts`) é a mesma
+  do servidor, para a prévia vermelha bater com o que o servidor recusaria.
+- **Mensagem nova `decor:move`** (30/5 por segundo), com as regras do `decor:add`: dentro da área da
+  mesa, fora do assento e de outra peça, objeto sólido fora do tampo. Só quem pôs move.
+- **Com uma decoração selecionada as setas movem ela e não o boneco**; o clique no boneco sentado passa
+  para o mapa durante a edição (o sprite cobre o tampo).
+- **Mapmaker:** barra de ações ancorada no objeto (alinhada à esquerda dele e presa dentro do mapa),
+  atalhos V/B/E, setas com Shift, Esc capturado antes da janela para não fechar o editor. Duplicar não
+  vale para mesas (cada uma tem assento, área e decoração próprios).
+

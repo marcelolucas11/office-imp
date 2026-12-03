@@ -26,7 +26,7 @@ export type ModalState =
   | { kind: 'mapmaker' }
   | { kind: 'avatar' }
   | { kind: 'customStatus' }
-  | { kind: 'myDesk' }
+  | { kind: 'myDesk'; tab?: 'inbox' | 'decor'; decorId?: string }
   | { kind: 'notes' }
   | null;
 
@@ -78,6 +78,10 @@ export interface GameState {
   buildProps: Record<string, any> | null;
   /** Cor (id da variante) do objeto que a Build Tool vai colocar. */
   buildColor: string | null;
+  /** Editando a própria mesa direto no mapa (selecionar, arrastar, apagar). */
+  deskEdit: boolean;
+  /** Decoração selecionada nessa edição. */
+  deskSel: string | null;
   following: string | null;
   modal: ModalState;
   /**
@@ -127,6 +131,8 @@ export const useGame = create<GameState>((set, get) => ({
   buildMode: null,
   buildProps: null,
   buildColor: null,
+  deskEdit: false,
+  deskSel: null,
   following: null,
   modal: null,
   admin: null,
@@ -164,6 +170,8 @@ export function resetGame() {
     buildMode: null,
     buildProps: null,
     buildColor: null,
+    deskEdit: false,
+    deskSel: null,
     simplified: false,
   });
 }
