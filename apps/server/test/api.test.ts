@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DESK_SETUPS, areaCenter, deskSeat, buildCollision, mapDesks, objColor, objSetup, objectColors, type AvView, type MapArea, type OfficeMap } from '@office-imp/shared';
+import { DESK_SETUPS, areaCenter, deskSeat, deskZone, buildCollision, mapDesks, objColor, objSetup, objectColors, type AvView, type MapArea, type OfficeMap } from '@office-imp/shared';
 import { config } from '../src/config';
 import { totpCode } from '../src/lib/crypto';
 import { setMailTestMode, testOutbox } from '../src/lib/mailer';
@@ -425,6 +425,23 @@ describe('tempo real', () => {
     expect(room.map.objects.find((o) => o.id === added.id)?.color).toBe('black');
     a.send('decor:color', { id: added.id, color: 'white' }); // a padrão da caneca: o campo sai
     expect('color' in (await b.next('map:patch', (d) => d.remove[0] === added.id)).add[0]).toBe(false);
+
+    // arrastar na Build Tool: move dentro da área da mesa; fora dela, em cima do assento ou de outra peça, não
+    const seat = deskSeat(desk);
+    const zone = deskZone(desk);
+    let free: { x: number; y: number } | null = null;
+    for (let y = zone.y; y < zone.y + zone.h && !free; y++)
+      for (let x = zone.x; x < zone.x + zone.w && !free; x++) if (!(x === seat.x && y === seat.y) && !(x === added.x && y === added.y) && !room.map.objects.some((o) => o.ownerDeskId === desk.id && o.x === x && o.y === y)) free = { x, y };
+    a.send('decor:move', { id: added.id, ...free! });
+    const moved = (await b.next('map:patch', (d) => d.remove[0] === added.id)).add[0];
+    expect(moved).toMatchObject({ id: added.id, x: free!.x, y: free!.y, ownerDeskId: desk.id });
+    a.send('decor:move', { id: added.id, x: zone.x + zone.w + 3, y: zone.y });
+    expect((await a.next('notice', (d) => d.code === 'decor_invalid')).code).toBe('decor_invalid');
+    a.send('decor:move', { id: added.id, x: seat.x, y: seat.y });
+    expect((await a.next('notice', (d) => d.code === 'decor_invalid')).code).toBe('decor_invalid');
+    b.send('decor:move', { id: added.id, x: added.x, y: added.y });
+    await sleep(150);
+    expect(room.map.objects.find((o) => o.id === added.id)).toMatchObject({ x: free!.x, y: free!.y });
 
     // decoração em mesa de 3 blocos: o 3º bloco também é tampo (a planta grande, sólida, não vai nele)
     const live = room.map.objects.find((o) => o.id === desk.id)!;

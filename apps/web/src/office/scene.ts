@@ -51,6 +51,7 @@ import { serverNow, useGame } from '../game/store';
 import { desktop } from '../lib/session';
 import { t } from '../lib/i18n';
 import { emojiCanvas, hasIcon } from '../lib/icons';
+import { decorSpotOk, myDecorAt, myDeskEdit } from './deskEdit';
 
 const BADGE = 13;
 const EMOTE = 24;
@@ -166,6 +167,9 @@ export class OfficeScene extends Phaser.Scene {
   private dim!: Phaser.GameObjects.Graphics;
   private areaLine!: Phaser.GameObjects.Graphics;
   private zone!: Phaser.GameObjects.Graphics;
+  /** Arrastando uma decoração da própria mesa (Build Tool no mapa). */
+  private decorDrag: { id: string; from: Point; to: Point } | null = null;
+  private hoverCursor = '';
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private path: Point[] | null = null;
   private followGoal = '';
@@ -225,6 +229,9 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => this.zoom(dy > 0 ? -1 : 1));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onPointer(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
 
     const on = (ev: string, fn: (d: any) => void) => this.offs.push(bus.on(ev, fn));
     on('players:reset', () => this.resetPlayers());
@@ -245,20 +252,34 @@ export class OfficeScene extends Phaser.Scene {
     });
     on('player:update', (d) => this.onPatch(d.id, d.patch));
     on('emote', (d) => this.showEmote(d.id, d.emoji));
-    on('map', () => this.buildMap());
+    on('map', () => {
+      this.buildMap();
+      this.drawZone();
+    });
     on('desks', () => this.refreshDeskLabels());
     on('doors', (d: { id: string }) => {
       this.applyDoor(d.id);
       this.updateHint();
     });
     on('goto', (pt: Point) => this.goTo(pt.x, pt.y));
+    // testes: onde um bloco do mapa aparece na tela (para clicar e arrastar nele)
+    on('tile:screen', (q: { x: number; y: number; out?: { x: number; y: number; size: number } }) => {
+      const cam = this.cameras.main;
+      const r = this.game.canvas.getBoundingClientRect();
+      const sx = (q.x * T + T / 2 - cam.worldView.x) * cam.zoom * (r.width / this.game.canvas.width) + r.left;
+      const sy = (q.y * T + T / 2 - cam.worldView.y) * cam.zoom * (r.height / this.game.canvas.height) + r.top;
+      q.out = { x: sx, y: sy, size: T * cam.zoom * (r.width / this.game.canvas.width) };
+    });
     on('zoom', (dir: number) => this.zoom(dir));
     // conferência visual e testes: window.__oi.bus.emit('period', 'night'); null volta ao automático
     on('period', (p: DayPeriod | null) => forcePeriod(p));
     on('period:check', () => this.checkPeriod());
     this.offs.push(
       useGame.subscribe((s, prev) => {
-        if (s.buildMode !== prev.buildMode) this.drawZone();
+        if (s.buildMode !== prev.buildMode || s.deskEdit !== prev.deskEdit || s.deskSel !== prev.deskSel) {
+          if (!s.deskEdit) this.decorDrag = null;
+          this.drawZone();
+        }
         if (s.office?.timezone !== prev.office?.timezone || s.phase !== prev.phase) this.checkPeriod();
         if (s.following !== prev.following) {
           this.path = null;
@@ -650,15 +671,78 @@ export class OfficeScene extends Phaser.Scene {
   private drawZone() {
     this.zone.clear();
     const g = useGame.getState();
-    if (!g.buildMode || !this.map) return;
-    const me = g.players[g.meId];
-    const desk = mapDesks(this.map).find((d) => d.id === me?.deskId);
-    if (!desk) return;
-    const z = deskZone(desk);
+    if ((!g.buildMode && !g.deskEdit) || !this.map) return;
+    const e = myDeskEdit(g);
+    if (!e) return;
+    const z = e.zone;
     this.zone.fillStyle(0x34d399, 0.16);
     this.zone.fillRect(z.x * T, z.y * T, z.w * T, z.h * T);
     this.zone.lineStyle(2, 0x34d399, 0.95);
     this.zone.strokeRect(z.x * T + 1, z.y * T + 1, z.w * T - 2, z.h * T - 2);
+    if (!g.deskEdit || g.buildMode) return;
+    // editando no mapa: cada objeto seu com um contorno fino (dá para clicar), o selecionado em dourado
+    for (const o of e.mine) {
+      const { w, h } = objSize(o);
+      const sel = o.id === g.deskSel;
+      this.zone.lineStyle(sel ? 2 : 1, sel ? 0xd7b870 : 0xffffff, sel ? 1 : 0.45);
+      this.zone.strokeRect(o.x * T + 2, o.y * T + 2, w * T - 4, h * T - 4);
+    }
+    const d = this.decorDrag;
+    if (d && (d.to.x !== d.from.x || d.to.y !== d.from.y)) {
+      const o = e.mine.find((m) => m.id === d.id);
+      if (o) {
+        const ok = decorSpotOk(e, o, d.to.x, d.to.y);
+        this.zone.fillStyle(ok ? 0xd7b870 : 0xef4444, 0.35);
+        this.zone.fillRect(d.to.x * T + 2, d.to.y * T + 2, T - 4, T - 4);
+        this.zone.lineStyle(2, ok ? 0xd7b870 : 0xef4444, 1);
+        this.zone.strokeRect(d.to.x * T + 2, d.to.y * T + 2, T - 4, T - 4);
+      }
+    }
+  }
+
+  private tileAt(p: Phaser.Input.Pointer): Point {
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    return { x: Math.floor(wp.x / T), y: Math.floor(wp.y / T) };
+  }
+
+  /** Editando a mesa: arrasta a decoração pelos blocos (prévia dourada; vermelha onde não pode). */
+  private onPointerMove(p: Phaser.Input.Pointer) {
+    const g = useGame.getState();
+    if (!g.deskEdit || g.buildMode) {
+      if (this.hoverCursor) this.setCursor('');
+      return;
+    }
+    const tl = this.tileAt(p);
+    const d = this.decorDrag;
+    if (d && p.isDown) {
+      if (d.to.x !== tl.x || d.to.y !== tl.y) {
+        d.to = tl;
+        this.drawZone();
+      }
+      this.setCursor('grabbing');
+      return;
+    }
+    const e = myDeskEdit(g);
+    this.setCursor(e && this.onCanvas(p) && myDecorAt(e, tl.x, tl.y) ? 'grab' : '');
+  }
+
+  private onPointerUp(_p: Phaser.Input.Pointer) {
+    const d = this.decorDrag;
+    if (!d) return;
+    this.decorDrag = null;
+    if (d.to.x !== d.from.x || d.to.y !== d.from.y) {
+      const e = myDeskEdit();
+      const o = e?.mine.find((m) => m.id === d.id);
+      if (e && o && decorSpotOk(e, o, d.to.x, d.to.y)) net.send('decor:move', { id: d.id, x: d.to.x, y: d.to.y });
+    }
+    this.setCursor('');
+    this.drawZone();
+  }
+
+  private setCursor(c: string) {
+    if (c === this.hoverCursor) return;
+    this.hoverCursor = c;
+    this.game.canvas.style.cursor = c;
   }
 
   // ---------- avatares ----------
@@ -716,7 +800,8 @@ export class OfficeScene extends Phaser.Scene {
     const sprite = this.add.sprite(px(p.x), py(p.y), this.avatarTexture(p.avatar), frame(p.dir, 0)).setOrigin(0.5, 1);
     sprite.setInteractive({ useHandCursor: true });
     sprite.on('pointerdown', (ptr: Phaser.Input.Pointer, _x: number, _y: number, ev: Phaser.Types.Input.EventData) => {
-      if (!this.onCanvas(ptr) || useGame.getState().buildMode) return;
+      // colocando ou editando a mesa: o clique é do mapa (o boneco sentado cobre o tampo da mesa)
+      if (!this.onCanvas(ptr) || useGame.getState().buildMode || useGame.getState().deskEdit) return;
       ev.stopPropagation();
       useGame.setState({ modal: { kind: 'profile', playerId: p.id } });
     });
@@ -893,6 +978,8 @@ export class OfficeScene extends Phaser.Scene {
 
   private keyDir(): Dir | null {
     const k = this.keys;
+    // com uma decoração selecionada as setas movem ela, não o boneco
+    if (useGame.getState().deskSel) return null;
     // com ⌘/Ctrl é atalho (⌘D microfone, ⌘E câmera…), não passo: as letras W A S D não andam
     const on = (key: Phaser.Input.Keyboard.Key) => key.isDown && !key.ctrlKey && !key.metaKey;
     if (k.UP.isDown || on(k.W)) return 'up';
@@ -1176,6 +1263,19 @@ export class OfficeScene extends Phaser.Scene {
       if (desk && rectContains(deskZone(desk), tx, ty)) net.send('decor:add', { type: g.buildMode, x: tx, y: ty, props: g.buildProps ?? undefined, color: g.buildColor ?? undefined });
       useGame.setState({ buildMode: null, buildProps: null, buildColor: null });
       return;
+    }
+    if (g.deskEdit) {
+      const e = myDeskEdit(g);
+      const hit = e ? myDecorAt(e, tx, ty) : null;
+      if (hit) {
+        // seleciona e já começa a arrastar
+        this.decorDrag = { id: hit.id, from: { x: hit.x, y: hit.y }, to: { x: hit.x, y: hit.y } };
+        useGame.setState({ deskSel: hit.id });
+        this.drawZone();
+        return;
+      }
+      if (g.deskSel) useGame.setState({ deskSel: null });
+      if (e && rectContains(e.zone, tx, ty)) return;
     }
     const now = performance.now();
     if (now - this.lastClick.at < 350 && this.lastClick.x === tx && this.lastClick.y === ty) this.goTo(tx, ty);

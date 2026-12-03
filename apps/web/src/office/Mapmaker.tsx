@@ -35,7 +35,7 @@ import {
   type Point,
   type Rect,
 } from '@office-imp/shared';
-import { Badge, Button, Field, Input, Modal, Select, Tabs, Textarea, Toggle, cx } from '@office-imp/ui';
+import { Badge, Button, Field, IconButton, Input, Modal, Select, Tabs, Textarea, Toggle, cx } from '@office-imp/ui';
 import { objectIcon } from '../game/art/objects';
 import { renderFull } from '../game/art/render';
 import { FLOOR_COLOR, T, tilesetCanvas } from '../game/art/tiles';
@@ -47,7 +47,8 @@ import { toast } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
 import { uploadImage } from './Modals';
-import { Emo, EmoText } from '../lib/icons';
+import { Emo, EmoText, Ico, type IcoName } from '../lib/icons';
+import { MOD, isMac } from './kit';
 
 type Tool = 'select' | 'object' | 'floor' | 'wall' | 'erase' | 'fill' | 'area' | 'spawn' | 'target';
 const DIR_LABEL: Record<Dir, string> = { down: '↓', left: '←', right: '→', up: '↑' };
@@ -75,6 +76,8 @@ export default function Mapmaker() {
   const redo = useRef<string[]>([]);
   const [tab, setTab] = useState<'build' | 'map' | 'areas' | 'versions'>('build');
   const [tool, setTool] = useState<Tool>('object');
+  // arrastando um objeto: a barrinha de ações some até soltar
+  const [dragging, setDragging] = useState(false);
   const [floorId, setFloorId] = useState(1);
   const [wallId, setWallId] = useState(1);
   const [objType, setObjType] = useState('whiteboard');
@@ -159,36 +162,54 @@ export default function Mapmaker() {
   }, [rev, overlays, selArea, selObj, box, map, selected]);
 
   // ---------- teclado ----------
+  // capturado antes da janela: Esc tira a seleção sem fechar o Mapmaker
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
-      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (mod && k === 'z') {
         e.preventDefault();
         if (e.shiftKey) doRedo();
         else doUndo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        return;
+      }
+      if (mod && k === 'y') {
         e.preventDefault();
         doRedo();
-      } else if (!typing && (e.key === 'Delete' || e.key === 'Backspace') && selObj) {
-        snapshot();
-        mapRef.current.objects = mapRef.current.objects.filter((o) => o.id !== selObj);
-        setSelObj(null);
-        bump();
-      } else if (!typing && e.key.toLowerCase() === 'r') {
-        const next = DIRS[(DIRS.indexOf(dir) + 1) % DIRS.length];
-        setDir(next);
-        const o = mapRef.current.objects.find((x) => x.id === selObj);
-        if (o) {
-          snapshot();
-          o.dir = next;
-          bump();
-        }
+        return;
       }
+      if (typing) return;
+      if (mod && k === 'd' && selObj) {
+        e.preventDefault();
+        duplicateSelected();
+        return;
+      }
+      if (mod || e.altKey) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selObj) {
+        e.preventDefault();
+        deleteSelected();
+      } else if (e.key === 'Escape' && (selObj || tool === 'target')) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelObj(null);
+        if (tool === 'target') setTool('select');
+      } else if (e.key.startsWith('Arrow') && selObj) {
+        e.preventDefault();
+        const step = e.shiftKey ? 5 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        nudgeSelected(dx, dy);
+      } else if (k === 'r') {
+        rotateSelected();
+      } else if (k === 'v') setTool('select');
+      else if (k === 'b') setTool('object');
+      else if (k === 'e') setTool('erase');
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selObj, dir]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
 
   // ---------- ferramentas ----------
   const tileOf = (e: React.MouseEvent): Point => {
@@ -237,6 +258,85 @@ export default function Mapmaker() {
     }
   };
 
+  /** Move um objeto (a mesa leva junto assento, área e decoração). Objeto de parede não sai da parede. */
+  const moveObj = (o: MapObject, x: number, y: number): boolean => {
+    const nx = Math.max(0, Math.min(map.width - 1, x));
+    const ny = Math.max(0, Math.min(map.height - 1, y));
+    if (nx === o.x && ny === o.y) return false;
+    if (wallMountError(map, { ...o, x: nx, y: ny })) return false;
+    if (isDesk(o) && o.props) {
+      const ox = nx - o.x;
+      const oy = ny - o.y;
+      const seat = o.props.seat as Point | undefined;
+      const zone = o.props.zone as Rect | undefined;
+      if (seat) o.props.seat = { x: seat.x + ox, y: seat.y + oy };
+      if (zone) o.props.zone = { ...zone, x: zone.x + ox, y: zone.y + oy };
+      // a área desenhada da mesa anda junto
+      const custom = o.props.area as Rect | undefined;
+      if (custom) o.props.area = { ...custom, x: custom.x + ox, y: custom.y + oy };
+      if (Array.isArray(o.props.areaRects)) o.props.areaRects = (o.props.areaRects as Rect[]).map((r) => ({ ...r, x: r.x + ox, y: r.y + oy }));
+      for (const dec of map.objects) {
+        if (dec.ownerDeskId === o.id) {
+          dec.x += ox;
+          dec.y += oy;
+        }
+      }
+    }
+    o.x = nx;
+    o.y = ny;
+    return true;
+  };
+  const selectedNow = () => mapRef.current.objects.find((o) => o.id === selObj) ?? null;
+  const deleteSelected = () => {
+    const o = selectedNow();
+    if (!o) return;
+    snapshot();
+    mapRef.current.objects = mapRef.current.objects.filter((x) => x.id !== o.id && x.ownerDeskId !== o.id);
+    setSelObj(null);
+    bump();
+  };
+  const rotateSelected = () => {
+    const o = selectedNow();
+    const next = DIRS[(DIRS.indexOf(o?.dir ?? dir) + 1) % DIRS.length];
+    setDir(next);
+    if (!o) return;
+    snapshot();
+    o.dir = next;
+    bump();
+  };
+  const nudgeSelected = (dx: number, dy: number) => {
+    const o = selectedNow();
+    if (!o) return;
+    const before = JSON.stringify(mapRef.current);
+    if (moveObj(o, o.x + dx, o.y + dy)) {
+      undo.current.push(before);
+      if (undo.current.length > 60) undo.current.shift();
+      redo.current = [];
+      bump();
+    }
+  };
+  /** Cópia ao lado (mesas não: cada mesa tem assento e área próprios — use Colocar). */
+  const duplicateSelected = () => {
+    const o = selectedNow();
+    if (!o || isDesk(o)) return;
+    const { w, h } = objSize(o);
+    const copy: MapObject = { ...structuredClone(o), id: rid('o') };
+    delete copy.ownerDeskId;
+    for (const [dx, dy] of [[w, 0], [0, h], [-w, 0], [0, -h]]) {
+      const x = o.x + dx;
+      const y = o.y + dy;
+      if (x < 0 || y < 0 || x + w > map.width || y + h > map.height || wallMountError(map, { ...copy, x, y })) continue;
+      snapshot();
+      copy.x = x;
+      copy.y = y;
+      mapRef.current.objects.push(copy);
+      setSelObj(copy.id);
+      bump();
+      return;
+    }
+    toast(t('mm.dupNoRoom', 'Sem espaço ao lado para a cópia.'), 'info');
+  };
+
   const onDown = (e: React.MouseEvent) => {
     const p = tileOf(e);
     if (!inside(p)) return;
@@ -276,7 +376,10 @@ export default function Mapmaker() {
     } else if (tool === 'select') {
       const o = objectAt(p);
       setSelObj(o?.id ?? null);
-      if (o) drag.current.moving = { dx: p.x - o.x, dy: p.y - o.y };
+      if (o) {
+        drag.current.moving = { dx: p.x - o.x, dy: p.y - o.y };
+        setDragging(true);
+      }
     } else if (tool === 'spawn') {
       snapshot();
       const i = map.spawns.findIndex((s) => s.x === p.x && s.y === p.y);
@@ -301,35 +404,17 @@ export default function Mapmaker() {
       paint(p);
       bump();
     } else if (tool === 'select' && d.moving && selected) {
-      if (d.start !== p && !('snap' in d)) {
-        snapshot();
-        (d as any).snap = true;
-      }
-      const nx = Math.max(0, Math.min(map.width - 1, p.x - d.moving.dx));
-      const ny = Math.max(0, Math.min(map.height - 1, p.y - d.moving.dy));
-      // objeto de parede não sai da parede: fica no último lugar válido
-      if (wallMountError(map, { ...selected, x: nx, y: ny })) return;
-      if (isDesk(selected) && selected.props) {
-        const ox = nx - selected.x;
-        const oy = ny - selected.y;
-        const seat = selected.props.seat as Point | undefined;
-        const zone = selected.props.zone as Rect | undefined;
-        if (seat) selected.props.seat = { x: seat.x + ox, y: seat.y + oy };
-        if (zone) selected.props.zone = { ...zone, x: zone.x + ox, y: zone.y + oy };
-        // a área desenhada da mesa anda junto
-        const custom = selected.props.area as Rect | undefined;
-        if (custom) selected.props.area = { ...custom, x: custom.x + ox, y: custom.y + oy };
-        if (Array.isArray(selected.props.areaRects)) selected.props.areaRects = (selected.props.areaRects as Rect[]).map((r) => ({ ...r, x: r.x + ox, y: r.y + oy }));
-        for (const dec of map.objects) {
-          if (dec.ownerDeskId === selected.id) {
-            dec.x += ox;
-            dec.y += oy;
-          }
+      const before = (d as { snap?: string }).snap ?? JSON.stringify(mapRef.current);
+      if (moveObj(selected, p.x - d.moving.dx, p.y - d.moving.dy)) {
+        // um passo de "desfazer" por arrasto
+        if (!(d as { snap?: string }).snap) {
+          (d as { snap?: string }).snap = before;
+          undo.current.push(before);
+          if (undo.current.length > 60) undo.current.shift();
+          redo.current = [];
         }
+        bump();
       }
-      selected.x = nx;
-      selected.y = ny;
-      bump();
     } else if (tool === 'area') {
       const x = Math.min(d.start.x, p.x);
       const y = Math.min(d.start.y, p.y);
@@ -339,6 +424,7 @@ export default function Mapmaker() {
 
   const onUp = (e: React.MouseEvent) => {
     drag.current = null;
+    setDragging(false);
     if (tool !== 'area' || !box) return;
     const rect = { x: Math.max(0, box.x), y: Math.max(0, box.y), w: box.w, h: box.h };
     setBox(null);
@@ -465,9 +551,15 @@ export default function Mapmaker() {
   const swatch = (sheet: string, id: number, active: boolean, label: string, bg: string, onClick: () => void) => (
     <button key={id} type="button" title={label} aria-label={label} onClick={onClick} className={cx('h-9 w-9 rounded-md border-2', active ? 'border-gold' : 'border-line')} style={{ backgroundImage: `url(${sheet})`, backgroundPosition: `-${(id - 1) * T}px 0`, backgroundColor: bg }} />
   );
-  const toolBtn = (id: Tool, label: string, title: string) => (
-    <Button key={id} small variant={tool === id ? 'primary' : 'subtle'} title={title} onClick={() => setTool(id)}>
-      <EmoText text={label} />
+  const toolBtn = (id: Tool, label: string, title: string, icon?: IcoName, key?: string) => (
+    <Button key={id} small variant={tool === id ? 'primary' : 'subtle'} title={key ? `${title} (${key})` : title} onClick={() => setTool(id)} data-testid={`mm-tool-${id}`}>
+      {icon ? (
+        <>
+          <Ico name={icon} size={15} /> {label}
+        </>
+      ) : (
+        <EmoText text={label} />
+      )}
     </Button>
   );
   const def = selected ? OBJECT_DEFS[selected.type] : null;
@@ -511,9 +603,9 @@ export default function Mapmaker() {
           {tab === 'build' ? (
             <>
               <div className="flex flex-wrap gap-1.5">
-                {toolBtn('object', t('mm.place', '＋ Colocar'), t('mm.placeTip', 'Clique no mapa para colocar o objeto escolhido'))}
-                {toolBtn('select', t('mm.select', '🖱 Selecionar'), t('mm.selectTip', 'Clique em um objeto para editar; arraste para mover'))}
-                {toolBtn('erase', t('mm.erase', '🧽 Apagar'), t('mm.eraseTip', 'Apaga objetos e paredes do tile'))}
+                {toolBtn('select', t('mm.selectMove', 'Selecionar e mover'), t('mm.selectTip', 'Clique em um objeto para editar; arraste para mover'), 'pointer', 'V')}
+                {toolBtn('object', t('mm.placeShort', 'Colocar'), t('mm.placeTip', 'Clique no mapa para colocar o objeto escolhido'), 'plus', 'B')}
+                {toolBtn('erase', t('mm.eraseShort', 'Apagar'), t('mm.eraseTip', 'Apaga objetos e paredes do tile'), 'eraser', 'E')}
               </div>
               <Field group label={t('mm.dir', 'Direção (tecla R gira)')}>
                 <div className="flex gap-1">
@@ -802,17 +894,8 @@ export default function Mapmaker() {
                 </div>
               ) : null}
               <Toggle checked={Boolean(selected.props?.above)} onChange={(v) => setProp('above', v)} label={t('mm.pAbove', 'Desenhar acima dos avatares')} />
-              <Button
-                small
-                variant="danger"
-                onClick={() => {
-                  snapshot();
-                  mapRef.current.objects = mapRef.current.objects.filter((o) => o.id !== selected.id && o.ownerDeskId !== selected.id);
-                  setSelObj(null);
-                  bump();
-                }}
-              >
-                {t('mm.pDelete', 'Excluir objeto')}
+              <Button small variant="danger" onClick={deleteSelected} data-testid="obj-delete">
+                <Ico name="trash" size={14} /> {t('mm.pDelete', 'Excluir objeto')} <kbd className="font-sans text-[11px] opacity-75">Del</kbd>
               </Button>
             </div>
           ) : null}
@@ -821,11 +904,11 @@ export default function Mapmaker() {
         {/* mapa */}
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <Button small variant="subtle" onClick={doUndo} disabled={!undo.current.length} title="Ctrl+Z">
-              ↶ {t('mm.undo', 'Desfazer')}
+            <Button small variant="subtle" onClick={doUndo} disabled={!undo.current.length} title={`${MOD}${isMac ? '' : '+'}Z`}>
+              <Ico name="undo" size={14} /> {t('mm.undoShort', 'Desfazer')}
             </Button>
-            <Button small variant="subtle" onClick={doRedo} disabled={!redo.current.length} title="Ctrl+Y">
-              ↷ {t('mm.redo', 'Refazer')}
+            <Button small variant="subtle" onClick={doRedo} disabled={!redo.current.length} title={`${MOD}${isMac ? '' : '+'}Y`}>
+              <Ico name="redo" size={14} /> {t('mm.redoShort', 'Refazer')}
             </Button>
             <span className="mx-1 h-5 w-px bg-line" />
             <Button small variant="subtle" onClick={() => setZoom(Math.max(0.25, zoom / 1.5))}>
@@ -909,6 +992,7 @@ export default function Mapmaker() {
             </div>
           ) : null}
           <div className="h-full overflow-auto rounded-xl border border-line bg-black">
+            <div className="relative" style={{ width: map.width * T * zoom, height: map.height * T * zoom }}>
             <canvas
               ref={canvas}
               data-testid="mm-canvas"
@@ -917,14 +1001,101 @@ export default function Mapmaker() {
               onMouseUp={onUp}
               onMouseLeave={() => {
                 drag.current = null;
+                setDragging(false);
                 setBox(null);
               }}
-              style={{ width: map.width * T * zoom, height: map.height * T * zoom, cursor: tool === 'select' ? 'default' : 'crosshair' }}
+              style={{ width: map.width * T * zoom, height: map.height * T * zoom, cursor: tool === 'select' ? (dragging ? 'grabbing' : 'default') : 'crosshair' }}
             />
+            {selected && overlays && !dragging && tool !== 'target' ? (
+              <SelectionBar
+                obj={selected}
+                zoom={zoom}
+                mapW={map.width}
+                label={selected.props?.title || OBJECT_DEFS[selected.type]?.label || selected.type}
+                onMove={() => setTool('select')}
+                onRotate={rotateSelected}
+                onDuplicate={isDesk(selected) ? null : duplicateSelected}
+                onDelete={deleteSelected}
+                onClose={() => setSelObj(null)}
+              />
+            ) : null}
+            </div>
           </div>
           </div>
+          <MapHint tool={tool} selected={Boolean(selected)} placing={OBJECT_DEFS[objType]?.label ?? ''} />
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Tecla em destaque nas dicas. */
+function K({ children }: { children: React.ReactNode }) {
+  return <kbd className="rounded border border-white/15 bg-white/[0.06] px-1 py-px font-sans text-[10px] text-stone-200">{children}</kbd>;
+}
+
+/** Dica embaixo do mapa: o que cada clique e cada tecla fazem na ferramenta atual. */
+function MapHint({ tool, selected, placing }: { tool: Tool; selected: boolean; placing: string }) {
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  const sel = (
+    <>
+      <K>←↑↓→</K> {t('mm.hMove1', 'move 1 bloco')} · <K>R</K> {t('mm.hRotate', 'gira')} · <K>{mod}D</K> {t('mm.hDup', 'duplica')} · <K>Del</K> {t('mm.hDel', 'apaga')} · <K>Esc</K> {t('mm.hDeselect', 'tira a seleção')}
+    </>
+  );
+  let body: React.ReactNode;
+  if (tool === 'select') body = selected ? (<>{t('mm.hDrag', 'Arraste o objeto para mover')} · {sel}</>) : t('mm.hSelect', 'Clique num objeto para selecionar e arraste para mover. Depois de selecionar: Del apaga, R gira, setas movem.');
+  else if (tool === 'object') body = selected ? (<>{t('mm.hPlaced', 'Clique para colocar outro “{{name}}”.', { name: placing })} {t('mm.hLast', 'O último colocado está selecionado')}: {sel}</>) : t('mm.hPlace', 'Clique no mapa para colocar “{{name}}”. R gira antes de colocar. Para mover algo já colocado, use Selecionar e mover (V).', { name: placing });
+  else if (tool === 'erase') body = t('mm.hErase', 'Clique ou arraste para apagar objetos e paredes. Para apagar um objeto só, selecione-o e aperte Del.');
+  else if (tool === 'target') body = t('mm.hTarget', 'Clique no lugar de destino do portal. Esc cancela.');
+  else return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-lg border border-white/[0.06] bg-panel-2 px-3 py-1.5 text-[11px] text-muted" data-testid="mm-hint">
+      <Ico name="keyboard" size={14} className="mr-1" />
+      {body}
+      <span className="ml-auto">
+        <K>V</K> {t('mm.hToolSelect', 'selecionar')} · <K>B</K> {t('mm.hToolPlace', 'colocar')} · <K>E</K> {t('mm.hToolErase', 'apagar')} · <K>{mod}Z</K> {t('mm.hUndo', 'desfaz')}
+      </span>
+    </p>
+  );
+}
+
+/** Barrinha de ações em cima do objeto selecionado no mapa (estilo editor de design). */
+function SelectionBar({ obj, zoom, mapW, label, onMove, onRotate, onDuplicate, onDelete, onClose }: { obj: MapObject; zoom: number; mapW: number; label: string; onMove: () => void; onRotate: () => void; onDuplicate: (() => void) | null; onDelete: () => void; onClose: () => void }) {
+  const { w, h } = objSize(obj);
+  const top = obj.y * T * zoom;
+  const below = top < 52;
+  // alinhada ao objeto, sem sair do mapa pela esquerda ou pela direita
+  const nearRight = (obj.x + w) * T * zoom > mapW * T * zoom - 300;
+  const horiz = nearRight ? { right: Math.max(4, (mapW - obj.x - w) * T * zoom) } : { left: Math.max(4, obj.x * T * zoom) };
+  const vert = below ? { top: (obj.y + h) * T * zoom + 8 } : { top: top - 8, transform: 'translateY(-100%)' };
+  const mod = isMac ? '⌘' : 'Ctrl+';
+  return (
+    <div
+      data-testid="mm-selbar"
+      className="absolute z-10 flex items-center gap-0.5 whitespace-nowrap rounded-xl border border-white/10 bg-panel/95 p-1 text-stone-100 shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
+      style={{ ...horiz, ...vert }}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <span className="max-w-40 truncate px-2 text-xs font-semibold text-gold">{label}</span>
+      <span className="mx-0.5 h-5 w-px bg-white/10" />
+      <IconButton small label={t('mm.sbMove', 'Mover')} tip={<>{t('mm.sbMoveTip', 'Arraste o objeto ou use as setas')}</>} onClick={onMove} data-testid="mm-sb-move">
+        <Ico name="move" size={16} />
+      </IconButton>
+      <IconButton small label={t('mm.sbRotate', 'Girar')} tip={<>{t('mm.sbRotate', 'Girar')} <kbd>R</kbd></>} onClick={onRotate} data-testid="mm-sb-rotate">
+        <Ico name="rotate" size={16} />
+      </IconButton>
+      {onDuplicate ? (
+        <IconButton small label={t('mm.sbDup', 'Duplicar')} tip={<>{t('mm.sbDup', 'Duplicar')} <kbd>{mod}D</kbd></>} onClick={onDuplicate} data-testid="mm-sb-dup">
+          <Ico name="copy" size={16} />
+        </IconButton>
+      ) : null}
+      <IconButton small tone="off" label={t('mm.sbDelete', 'Apagar')} tip={<>{t('mm.sbDelete', 'Apagar')} <kbd>Del</kbd></>} onClick={onDelete} data-testid="mm-sb-delete">
+        <Ico name="trash" size={16} />
+      </IconButton>
+      <span className="mx-0.5 h-5 w-px bg-white/10" />
+      <IconButton small label={t('mm.sbClose', 'Tirar a seleção')} tip={<>{t('mm.sbClose', 'Tirar a seleção')} <kbd>Esc</kbd></>} onClick={onClose}>
+        <Ico name="close" size={15} />
+      </IconButton>
+    </div>
   );
 }

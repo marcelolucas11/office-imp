@@ -3,6 +3,39 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.13.0 — 03/12/2026 — Build Tool e Mapmaker: selecionar, arrastar e apagar um objeto direto no mapa
+
+![Editando a própria mesa no mapa](docs/build-1.13/mesa-no-mapa.png)
+
+- **Minha mesa → “Editar no mapa”** (Build Tool do funcionário): a área verde da mesa aparece e cada
+  objeto que você pôs ganha um contorno branco. **Clique num objeto para selecionar** (fica dourado) e
+  **arraste para mover**: a prévia fica dourada onde pode e vermelha onde não pode (fora da área, em
+  cima do assento, de outro objeto, ou objeto grande no tampo). Uma barra embaixo mostra o objeto
+  selecionado com os botões **Cor** e **Apagar**, além de **Adicionar objeto** e **Concluir**.
+- **Teclas avisadas na tela:** **Del** (ou Backspace) apaga o selecionado, as **setas** movem 1 bloco
+  (e não andam com o boneco enquanto algo está selecionado), **Esc** tira a seleção e, de novo, sai da
+  edição.
+- **Depois de colocar um objeto você continua editando**, para ajustar a posição na hora. Na lista
+  “Na sua mesa” cada objeto tem os botões **Selecionar no mapa** e **Apagar** (ícones), no lugar do
+  antigo “Remover”. O boneco sentado não atrapalha mais o clique no tampo da mesa.
+- **Mapmaker (ADM):**
+  ![Barra de ações no objeto selecionado](docs/build-1.13/mapmaker-selecao.png)
+  - **Barra de ações em cima do objeto selecionado**, como num editor de design: nome, **Mover**,
+    **Girar (R)**, **Duplicar (⌘/Ctrl+D)**, **Apagar (Del)** e tirar a seleção (Esc). Aparece também no
+    objeto que acabou de ser colocado, para apagar ou girar na hora.
+  - **Ferramentas com ícone e tecla:** Selecionar e mover (**V**), Colocar (**B**), Apagar (**E**).
+  - **Setas movem o selecionado** 1 bloco (Shift+setas, 5 blocos), cada movimento com “desfazer”;
+    arrastar vale um “desfazer” só.
+  - **Dica embaixo do mapa** com o que cada clique e cada tecla fazem na ferramenta atual.
+  - **Esc tira a seleção sem fechar o Mapmaker**; Del agora apaga a mesa junto com a decoração dela,
+    igual ao botão “Excluir objeto” (que também mostra “Del”).
+
+### Antes de atualizar
+
+- **Servidor:** o botão **Atualizar servidor** traz tudo (há uma mensagem nova, “mover decoração”,
+  validada no servidor com as mesmas regras de colocar).
+- **Apps:** nada a instalar.
+
 ## 1.12.0 — 03/12/2026 — Interface do escritório refeita: barra nova, controles no meio do vídeo e Configurações em abas
 
 ![Barra de baixo antes e depois](docs/interface-1.12/barra-antes-depois.png)

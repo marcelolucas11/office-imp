@@ -128,6 +128,7 @@ const RATE_LIMITS: Record<string, [number, number]> = {
   'desk:claim': [5, 0.5],
   'decor:add': [10, 1],
   'decor:remove': [10, 1],
+  'decor:move': [30, 5],
   'decor:color': [30, 5],
   'desk:look': [30, 5],
   'wb:update': [20, 8],
@@ -1001,6 +1002,31 @@ export class OfficeRoom extends Room {
       this.rebuildIndexes();
       await patchCurrentMap(this.office, this.map);
       this.broadcast('map:patch', { add: [], remove: [id] });
+    });
+
+    // Build Tool: arrastar (ou mover com as setas) uma decoração da própria mesa, com as mesmas regras de colocar
+    this.on('decor:move', async (p, d) => {
+      if (!can(p.state.role, 'build.ownDesk') || !p.state.deskId) return;
+      const id = String(d.id ?? '');
+      const i = this.map.objects.findIndex((o) => o.id === id);
+      const obj = this.map.objects[i];
+      const desk = mapDesks(this.map).find((o) => o.id === p.state.deskId);
+      const x = Number(d.x);
+      const y = Number(d.y);
+      if (!obj || !desk || obj.ownerDeskId !== desk.id || !Number.isInteger(x) || !Number.isInteger(y)) return;
+      if (obj.x === x && obj.y === y) return;
+      const seat = deskSeat(desk);
+      const def = OBJECT_DEFS[obj.type];
+      const taken = this.map.objects.some((o) => o.ownerDeskId === desk.id && o.id !== id && o.x === x && o.y === y);
+      if (!rectContains(deskZone(desk), x, y) || (x === seat.x && y === seat.y) || taken || (def?.solid && deskTopAt(desk, x, y))) {
+        p.client.send('notice', { code: 'decor_invalid' });
+        return;
+      }
+      const next: MapObject = { ...obj, x, y };
+      this.map.objects[i] = next;
+      this.rebuildIndexes();
+      await patchCurrentMap(this.office, this.map);
+      this.broadcast('map:patch', { add: [next], remove: [id] });
     });
 
     // aba "Cor" da Build Tool: troca a cor de uma decoração que a pessoa pôs na própria mesa
