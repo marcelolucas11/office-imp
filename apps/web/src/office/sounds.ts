@@ -30,3 +30,28 @@ export function playSound(kind: 'wave' | 'rec' | 'msg' | 'join') {
     else tone(440, 0, 0.12, 0.04);
   } catch {}
 }
+
+/** Toca um som curto na saída escolhida (botão "Testar" das Configurações de áudio). */
+export async function playTest(sinkId: string): Promise<void> {
+  const test = new AudioContext();
+  try {
+    const withSink = test as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (sinkId && withSink.setSinkId) await withSink.setSinkId(sinkId).catch(() => {});
+    if (test.state === 'suspended') await test.resume();
+    const at = test.currentTime + 0.05;
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      const osc = test.createOscillator();
+      const g = test.createGain();
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0, at + i * 0.16);
+      g.gain.linearRampToValueAtTime(0.09, at + i * 0.16 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + i * 0.16 + 0.32);
+      osc.connect(g).connect(test.destination);
+      osc.start(at + i * 0.16);
+      osc.stop(at + i * 0.16 + 0.35);
+    });
+    await new Promise((r) => setTimeout(r, 900));
+  } finally {
+    void test.close().catch(() => {});
+  }
+}

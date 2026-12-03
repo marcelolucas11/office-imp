@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from 'react';
 import { can, isAdminRole, musicPosition, parseYouTubeUrl, type MusicChannel } from '@office-imp/shared';
-import { Badge, Button, Empty, Field, Input, Modal, cx } from '@office-imp/ui';
+import { Badge, Button, CloseGlyph, Empty, Field, IconButton, Input, Modal, Range, cx } from '@office-imp/ui';
 import { net } from '../game/net';
 import { serverNow, useGame } from '../game/store';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/session';
 import { useAv } from './av';
-import { Emo, EmoText } from '../lib/icons';
+import { Emo, EmoText, Ico } from '../lib/icons';
 
 // ---------- YouTube IFrame API ----------
 let ytReady: Promise<void> | null = null;
@@ -177,27 +177,27 @@ export function RadioDock() {
 
   if (!ch) return null;
   return (
-    <div className="absolute bottom-20 left-3 z-30 w-[256px] overflow-hidden rounded-2xl border border-line bg-panel/97 shadow-2xl" data-testid="radio-dock">
-      <div className="flex items-center gap-2 px-3 py-2 text-xs">
-        <Emo e="🎵" size={18} className={cx(ch.playing && 'oi-pulse')} />
-        <button type="button" className="min-w-0 flex-1 truncate text-left font-semibold text-gold" onClick={() => useGame.setState({ modal: { kind: 'radio' } })} title={t('radio.open', 'Abrir o rádio')}>
+    <div className="absolute bottom-[84px] left-3 z-30 w-[256px] overflow-hidden rounded-2xl border border-white/[0.08] bg-panel shadow-[0_18px_48px_rgba(0,0,0,0.55)]" data-testid="radio-dock">
+      <div className="flex items-center gap-2 py-1.5 pl-3 pr-1.5 text-xs">
+        <Ico name="music" size={16} className={cx('text-gold', ch.playing && 'oi-pulse')} />
+        <button type="button" className="min-w-0 flex-1 truncate text-left font-semibold text-gold hover:text-gold-soft" onClick={() => useGame.setState({ modal: { kind: 'radio' } })} title={t('radio.open', 'Abrir o rádio')}>
           {ch.name}
         </button>
-        <button type="button" className="text-muted hover:text-stone-100" onClick={() => setSmall(!small)} title={small ? t('radio.expand', 'Mostrar o vídeo') : t('radio.shrink', 'Reduzir')}>
-          {small ? '▢' : '—'}
-        </button>
-        <button type="button" className="text-muted hover:text-danger" onClick={() => net.send('music:leave')} title={t('radio.leave', 'Parar de ouvir')}>
-          ✕
-        </button>
+        <IconButton small tip={false} title={small ? t('radio.expand', 'Mostrar o vídeo') : t('radio.shrink', 'Reduzir')} label={small ? t('radio.expand', 'Mostrar o vídeo') : t('radio.shrink', 'Reduzir')} onClick={() => setSmall(!small)} className="text-muted">
+          <Ico name={small ? 'maximize' : 'minimize'} size={15} />
+        </IconButton>
+        <IconButton small tip={false} title={t('radio.leave', 'Parar de ouvir')} label={t('radio.leave', 'Parar de ouvir')} onClick={() => net.send('music:leave')} className="text-muted">
+          <Ico name="close" size={15} />
+        </IconButton>
       </div>
       <div ref={host} className={cx('mx-2 overflow-hidden rounded-lg bg-black', small ? 'h-0' : 'h-[135px]')} />
-      <div className="space-y-1 px-3 py-2">
+      <div className="space-y-1.5 px-3 py-2">
         <p className="truncate text-xs" data-testid="radio-track">
           {track?.title ?? track?.videoId ?? '—'}
         </p>
         <div className="flex items-center gap-2 text-[11px] text-muted">
-          <Emo e="🔈" size={16} />
-          <input type="range" min={0} max={100} value={volume} onChange={(e) => setVolume(Number(e.target.value))} className="w-full accent-[#d7b870]" aria-label={t('radio.volume', 'Volume')} />
+          <Ico name={volume === 0 ? 'volumeOff' : volume < 50 ? 'volumeLow' : 'volume'} size={15} />
+          <Range value={volume} onChange={setVolume} className="w-full" aria-label={t('radio.volume', 'Volume')} />
           {inCall ? <span title={t('radio.duck', 'Volume reduzido durante a conversa')}>↓</span> : null}
         </div>
       </div>
@@ -337,8 +337,8 @@ export function RadioModal() {
                     </button>
                     <span className="shrink-0 text-[10px] text-muted">{q.addedBy}</span>
                     {control && i !== mine.index ? (
-                      <button type="button" className="text-muted hover:text-danger" onClick={() => ctl('remove', i)}>
-                        ✕
+                      <button type="button" aria-label={t('radio.remove', 'Tirar da fila')} title={t('radio.remove', 'Tirar da fila')} className="grid h-6 w-6 place-items-center rounded-md text-muted hover:bg-danger/15 hover:text-red-300" onClick={() => ctl('remove', i)}>
+                        <CloseGlyph size={13} />
                       </button>
                     ) : null}
                   </li>

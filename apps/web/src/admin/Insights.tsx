@@ -5,6 +5,7 @@ import { Badge, Button, Card, Empty, Input, Modal, Select, Spinner } from '@offi
 import { PersonStats } from './PersonStats';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
+import { EmoText } from '../lib/icons';
 import { Loadable, OfficeSelect, Page, act, fmtDate, useLoad, useOfficeChoice } from './util';
 
 interface AnalyticsData {
@@ -166,7 +167,7 @@ export function Analytics() {
                       </td>
                       <td className="px-4 py-2 tabular-nums">{formatDuration(r.callMs)}</td>
                       <td className="px-4 py-2 tabular-nums">{formatDuration(r.idleMs ?? 0)}</td>
-                      <td className="px-4 py-2 tabular-nums">{r.sleepExits ? `💤 ${r.sleepExits}` : '—'}</td>
+                      <td className="px-4 py-2 tabular-nums">{r.sleepExits ? <EmoText size={13} text={`💤 ${r.sleepExits}`} /> : '—'}</td>
                       <td className="px-4 py-2 text-xs">
                         {r.callWith.slice(0, 5).map((c) => (
                           <span key={c.id} className="mr-2 whitespace-nowrap">

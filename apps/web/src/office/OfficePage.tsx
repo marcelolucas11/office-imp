@@ -12,6 +12,8 @@ import { desktop, toast, useSession } from '../lib/session';
 import { av, useAv } from './av';
 import { ColorTab, hasVariants } from './ColorTab';
 import { BottomBar, MiniMap, SidePanel, VideoBar } from './Hud';
+import { CAM_KEY, MIC_KEY } from './kit';
+import { hintBottom, useBarChips } from './Dock';
 import { MiniMode } from './MiniMode';
 import { CalendarModal, CustomStatusModal, DeskModal, MyDeskModal, ObjectModal, ProfileModal, SettingsModal } from './Modals';
 import { AvatarModal } from './AvatarEditor';
@@ -87,6 +89,17 @@ function useOfficeBehaviors() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const k = e.key.toLowerCase();
+      // ⌘/Ctrl + D: microfone · ⌘/Ctrl + E: câmera (como no Google Meet)
+      if (k === MIC_KEY.toLowerCase() || k === CAM_KEY.toLowerCase()) {
+        const g = useGame.getState();
+        if (g.phase !== 'online' || g.modal?.kind === 'mapmaker') return;
+        e.preventDefault();
+        if (e.repeat || g.players[g.meId]?.status === 'DND') return;
+        const st = useAv.getState();
+        if (k === MIC_KEY.toLowerCase()) void av.setMic(!st.mic);
+        else void av.setCam(!st.cam);
+        return;
+      }
       const s: Status | null = k === 'o' ? 'AVAILABLE' : k === 'i' ? 'BUSY' : k === 'u' ? 'DND' : null;
       if (!s) return;
       e.preventDefault();
@@ -103,6 +116,27 @@ function useOfficeBehaviors() {
       offMini?.();
       offVisible?.();
       offSound();
+    };
+  }, []);
+
+  // janela escondida ou minimizada, aba em segundo plano e Modo Mini: nenhuma animação da interface
+  // roda (no app desktop a janela escondida continua sendo desenhada, para a call não parar)
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = () => {
+      const g = useGame.getState();
+      if (document.hidden || g.winHidden || g.mini) root.setAttribute('data-still', '');
+      else root.removeAttribute('data-still');
+    };
+    apply();
+    const off = useGame.subscribe((st, prev) => {
+      if (st.winHidden !== prev.winHidden || st.mini !== prev.mini) apply();
+    });
+    document.addEventListener('visibilitychange', apply);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', apply);
+      root.removeAttribute('data-still');
     };
   }, []);
 
@@ -155,19 +189,21 @@ function TopLeft() {
   };
   return (
     <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[260px] flex-col items-start gap-2">
-      <div className="rounded-xl border border-line bg-panel/90 px-3 py-1.5 text-sm font-semibold text-gold shadow-lg" data-testid="office-name">
+      <div className="rounded-xl border border-white/[0.08] bg-panel/90 px-3 py-1.5 text-[13px] font-semibold text-gold shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="office-name">
         {office.name}
       </div>
       {area ? (
-        <div className="rounded-xl border border-sky-400/40 bg-panel/90 px-3 py-1.5 text-xs shadow-lg" data-testid="area-badge">
-          <Emo e="🔒" /> {areaName} <span className="text-muted">· {t('area.private', 'conversa privada')}</span>
+        <div className="flex items-center gap-1.5 rounded-xl border border-sky-400/30 bg-panel/90 px-3 py-1.5 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="area-badge">
+          <Emo e="🔒" size={14} className="text-sky-300" /> <span className="truncate">{areaName}</span> <span className="shrink-0 text-muted">· {t('area.private', 'conversa privada')}</span>
         </div>
       ) : me.spotlight ? (
-        <div className="rounded-xl border border-warn/60 bg-panel/90 px-3 py-1.5 text-xs shadow-lg">★ {t('area.spotlight', 'Você está no palco: todos ouvem e veem você.')}</div>
+        <div className="rounded-xl border border-warn/50 bg-panel/90 px-3 py-1.5 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+          <span className="text-warn">★</span> {t('area.spotlight', 'Você está no palco: todos ouvem e veem você.')}
+        </div>
       ) : null}
       {rec ? (
-        <div className="oi-pulse rounded-xl border border-danger bg-danger/20 px-3 py-1.5 text-xs font-semibold text-red-200 shadow-lg" data-testid="rec-indicator">
-          <Emo e="🔴" /> {t('rec.badge', 'Gravando áudio para notas')}
+        <div className="flex items-center gap-2 rounded-xl border border-danger/60 bg-panel/90 px-3 py-1.5 text-xs font-semibold text-red-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="rec-indicator">
+          <span className="oi-pulse h-2 w-2 shrink-0 rounded-full bg-red-500" /> {t('rec.badge', 'Gravando áudio para notas')}
         </div>
       ) : null}
       {area?.meeting && (canStart || rec) ? (
@@ -186,7 +222,7 @@ function LinkBanner() {
   const weak = useGame((s) => s.link === 'weak');
   if (!weak) return null;
   return (
-    <div className="pointer-events-none absolute left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/70 bg-panel/95 px-4 py-1.5 text-xs text-amber-200 shadow-lg" data-testid="link-weak" role="status">
+    <div className="pointer-events-none absolute left-1/2 top-3 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/50 bg-panel/95 px-4 py-1.5 text-xs text-amber-200 shadow-[0_8px_24px_rgba(0,0,0,0.45)]" data-testid="link-weak" role="status">
       <Spinner className="h-3.5 w-3.5" />
       {t('office.linkWeak', 'Conexão instável — reconectando… Você continua no escritório e na call.')}
     </div>
@@ -194,6 +230,8 @@ function LinkBanner() {
 }
 
 function Hint() {
+  const chips = useBarChips();
+  const bottom = hintBottom(chips);
   const hint = useGame((s) => s.hint);
   const buildMode = useGame((s) => s.buildMode);
   const buildColor = useGame((s) => s.buildColor);
@@ -208,9 +246,9 @@ function Hint() {
             <ColorTab testid="place-color" type={buildMode} color={buildColor ?? undefined} note={t('hint.buildColor', 'Cor do objeto que você vai colocar.')} onColor={(id) => useGame.setState({ buildColor: id })} />
           </div>
         ) : null}
-        <div className="absolute bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border border-ok bg-panel/95 px-4 py-1.5 text-xs shadow-lg">
+        <div className="absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-full border border-ok/60 bg-panel/95 py-1 pl-4 pr-1 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]" style={{ bottom }}>
           {t('hint.build', 'Clique na área verde da sua mesa para colocar o objeto.')}
-          <button type="button" className="text-gold underline" onClick={() => useGame.setState({ buildMode: null, buildProps: null, buildColor: null })}>
+          <button type="button" className="rounded-full px-2.5 py-1 font-medium text-gold hover:bg-gold/15" onClick={() => useGame.setState({ buildMode: null, buildProps: null, buildColor: null })}>
             {t('app.cancel', 'Cancelar')}
           </button>
         </div>
@@ -219,7 +257,7 @@ function Hint() {
   }
   if (!hint) return null;
   return (
-    <div className="pointer-events-none absolute bottom-24 left-1/2 z-20 -translate-x-1/2 rounded-full border border-gold/60 bg-panel/95 px-4 py-1.5 text-xs shadow-lg" data-testid="hint">
+    <div className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 rounded-full border border-white/10 bg-panel/95 px-4 py-1.5 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.45)]" style={{ bottom }} data-testid="hint">
       {hint.text}
     </div>
   );
@@ -238,7 +276,7 @@ function Modals() {
     case 'profile':
       return <ProfileModal playerId={modal.playerId} />;
     case 'settings':
-      return <SettingsModal />;
+      return <SettingsModal initialTab={modal.tab} />;
     case 'avatar':
       return <AvatarModal />;
     case 'customStatus':

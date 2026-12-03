@@ -22,8 +22,14 @@ export class MicMeter {
   private buf: Float32Array<ArrayBuffer> | null = null;
   private lastLoud = 0;
   private speaking = false;
+  private lvl = 0;
 
   constructor(private onChange: (speaking: boolean) => void) {}
+
+  /** Volume captado agora, de 0 a 1 (para o medidor das Configurações; 0 com o microfone desligado). */
+  get level(): number {
+    return this.track ? this.lvl : 0;
+  }
 
   /** Passa a medir esta faixa (ou para, com null). */
   watch(track: MediaStreamTrack | null) {
@@ -31,6 +37,7 @@ export class MicMeter {
     this.stopSource();
     this.track = track;
     if (!track) {
+      this.lvl = 0;
       this.set(false);
       return;
     }
@@ -57,6 +64,7 @@ export class MicMeter {
     let sum = 0;
     for (let i = 0; i < buf.length; i++) sum += buf[i]! * buf[i]!;
     const db = 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-8);
+    this.lvl = Math.max(0, Math.min(1, (db + 60) / 45));
     const now = performance.now();
     // abre com voz (~-45 dB), segura 350 ms para o anel não piscar entre as sílabas
     if (db > -45) this.lastLoud = now;

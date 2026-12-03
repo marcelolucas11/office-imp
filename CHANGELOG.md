@@ -3,6 +3,64 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.12.0 — 03/12/2026 — Interface do escritório refeita: barra nova, controles no meio do vídeo e Configurações em abas
+
+![Barra de baixo antes e depois](docs/interface-1.12/barra-antes-depois.png)
+
+- **Barra de baixo nova, com ícones de traço (sem figuras 3D nem coloridas).** Todos os botões do
+  escritório agora têm o mesmo desenho: fundo transparente, ícone branco e uma dica escura que aparece
+  com o mouse parado em cima (com o atalho, quando tem). Os estados ficaram claros: microfone e câmera
+  **ligados** em cinza, **desligados em vermelho** (com o risco no ícone), tela compartilhada e mão
+  levantada em **dourado**, menu ou painel aberto em destaque.
+- **Microfone, câmera e tela com uma seta ao lado** (como no Google Meet): a seta abre na hora a lista
+  de **microfones e saídas de som**, o **filtro de voz** (Leve, Normal, Forte), as **câmeras** e o
+  **vídeo em HD**, e a **qualidade da tela** (Full HD ou 2K; nitidez ou movimento). Cada menu tem um
+  atalho para a aba certa das Configurações.
+- **Controles no meio do vídeo ao passar o mouse.** No vídeo (ou na tela compartilhada) de outra pessoa
+  aparece no centro: **silenciar só para você**, a **barra de volume** (com a porcentagem nos vídeos
+  maiores) e **⋯** com o resto (ocultar o vídeo para você, desligar o microfone, a câmera ou a tela para
+  todos). Na tela compartilhada também tem **ocultar a tela**. No seu próprio vídeo aparecem o
+  **microfone e a câmera**; na sua tela, **parar de compartilhar**. Clicar no vídeo continua ampliando.
+  ![Controles no meio do vídeo](docs/interface-1.12/controles-no-video.png)
+- **Configurações separadas em abas**: **Áudio** (microfone com **medidor de volume** para testar,
+  saída de som com botão **Testar**, filtro de voz, ouvir quem está perto), **Vídeo** (**prévia da
+  câmera**, câmera e HD), **Tela compartilhada** (qualidade e som da tela), **Escritório** (reduzir
+  animações, distância de interação, notificações e a lista de **atalhos do teclado**) e **Conta** (sair
+  da conta, trocar de servidor, versão). No lugar do antigo "Áudio, vídeo e preferências" tudo junto.
+- **Menus organizados:**
+  - **Visualização** (ícone de grade): o layout dos vídeos (só a faixa, destaque, lado a lado, mosaico)
+    e as chaves da **Visualização Simplificada** e do **mini-mapa**, no mesmo lugar.
+  - **Modo Mini** ganhou um botão próprio na barra.
+  - **Mais opções** separado em "Você" (avatar, minha mesa, ir para a minha mesa, liderar),
+    **Configurações**, "Administração" (Mapmaker, Painel do ADM) e **Sair do escritório** em vermelho.
+  - Todos os menus fecham ao clicar fora ou apertar **Esc**.
+- **Atalhos novos:** **⌘/Ctrl + D** liga e desliga o microfone e **⌘/Ctrl + E** a câmera (como no Google
+  Meet). Com ⌘/Ctrl apertado as letras W A S D não andam mais com o boneco.
+- **O resto combinando:** o cartão com o seu boneco e status (a bolinha do status fica no boneco), o
+  menu de status, o chat (botão de enviar com ícone), a lista de participantes (boneco de cada pessoa e
+  ações ao passar o mouse), o rádio, o palco dos vídeos (layout, tela cheia e fechar só com ícones), os
+  avisos em cima da barra, as janelas (fechar com ícone de traço), os avisos do canto e o Modo Mini.
+  Os últimos emojis coloridos que sobravam (sinal de internet, suspensão, paleta…) viraram ícones de
+  traço também no Painel do ADM.
+- **Janela estreita:** abaixo de 1024 px o cartão de status mostra só o boneco, para a barra caber.
+
+### Desempenho
+
+- **Nada de animação em segundo plano:** com a janela escondida ou minimizada, a aba em segundo plano
+  ou no **Modo Mini**, todas as animações da interface param (o app desktop continua desenhando a
+  janela escondida para a call não cair, então isso agora é desligado de propósito). O mapa já parava;
+  o mini-mapa também não redesenha com a aba escondida.
+- **Menos trabalho por segundo:** a barra de baixo, o seu cartão e os vídeos deixaram de ser
+  redesenhados toda vez que alguém anda pelo mapa (só mudam quando o que mostram muda). O medidor do
+  microfone só lê o volume com a aba Áudio aberta. Nenhum efeito de desfoque (pesado para a placa de
+  vídeo) foi usado. A lista de dispositivos só é lida quando o menu abre.
+
+### Antes de atualizar
+
+- **Servidor:** o botão **Atualizar servidor** já traz tudo (só mudou a interface).
+- **Apps:** nada a instalar. O app do Mac e do Windows abre a página do servidor, então a interface
+  nova vale para todos assim que o servidor for atualizado.
+
 ## 1.11.0 — 01/12/2026 — Quedas nas calls corrigidas e nova área "Conexão e quedas" no Painel do ADM
 
 - **Uma piscada na internet não derruba mais a call.** Antes, quando a conexão com o escritório caía por um

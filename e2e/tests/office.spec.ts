@@ -317,7 +317,11 @@ test('status: menu, atalhos e Não incomodar bloqueando a conexão', async () =>
 });
 
 test('preferências: “Reduzir animações” liga e desliga e fica salva no navegador', async () => {
-  await emp.evaluate(() => (window as any).__oi.game.setState({ modal: { kind: 'settings' } }));
+  // as Configurações abrem pelo menu "Mais opções", separadas em abas (a opção fica em "Escritório")
+  await emp.getByRole('button', { name: 'Mais opções' }).click();
+  await emp.getByTestId('open-settings').click();
+  await expect(emp.getByTestId('settings-tab-audio')).toHaveAttribute('aria-selected', 'true');
+  await emp.getByTestId('settings-tab-office').click();
   const toggle = emp.getByTestId('reduce-motion').getByRole('switch');
   const initial = (await toggle.getAttribute('aria-checked')) === 'true';
   await toggle.click();

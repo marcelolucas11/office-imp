@@ -61,3 +61,117 @@ canvas {
 .oi-pulse {
   animation: oi-pulse 1.4s ease-in-out infinite;
 }
+
+/*
+ * Janela escondida ou minimizada, aba em segundo plano e Modo Mini: nenhuma animação roda.
+ * (No app desktop o Chromium continua desenhando a janela escondida, para a call não parar.)
+ */
+html[data-still] *,
+html[data-still] *::before,
+html[data-still] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* foco pelo teclado: anel dourado, sem o contorno azul do sistema */
+button:focus-visible,
+a:focus-visible,
+[role='radio']:focus-visible,
+[role='switch']:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-gold) 75%, transparent);
+  outline-offset: 2px;
+}
+
+/* dica dos botões (no lugar do title do sistema): aparece com o mouse parado em cima */
+.oi-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 60;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: #08080a;
+  color: #f5f5f4;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
+  transition: opacity 0.12s ease;
+}
+.oi-tip[data-side='bottom'] {
+  bottom: auto;
+  top: calc(100% + 10px);
+}
+.oi-tip kbd {
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--color-muted);
+}
+.oi-has-tip:hover > .oi-tip,
+.oi-has-tip:focus-visible > .oi-tip {
+  opacity: 1;
+  transition-delay: 0.35s;
+}
+.oi-has-tip[aria-expanded='true'] > .oi-tip {
+  display: none;
+}
+
+/* barras deslizantes (volume, distância): trilho fino, parte preenchida dourada, botão branco */
+.oi-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  min-width: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.oi-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-gold) var(--fill, 0%), rgb(255 255 255 / 0.2) var(--fill, 0%));
+}
+.oi-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+}
+.oi-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.2);
+}
+.oi-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-gold);
+}
+.oi-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+}
+.oi-range:focus-visible {
+  outline: none;
+}
+.oi-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-gold) 55%, transparent);
+}
+.oi-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}

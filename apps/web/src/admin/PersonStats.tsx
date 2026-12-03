@@ -23,6 +23,7 @@ import {
 import { Badge, Button, Input, Modal, Tabs, cx } from '@office-imp/ui';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
+import { Emo, EmoText } from '../lib/icons';
 import { Loadable, useLoad } from './util';
 
 type Ms = Record<Activity, number>;
@@ -409,7 +410,7 @@ function Ribbon({ st, cats, from, to, hm }: { st: Stats; cats: Activity[]; from:
               onMouseEnter={() => setTip({ x: pct(m.ts), text })}
               aria-label={text}
             >
-              {icon}
+              <Emo e={icon} size={14} />
             </span>
           );
         })}
@@ -447,7 +448,7 @@ function Ribbon({ st, cats, from, to, hm }: { st: Stats; cats: Activity[]; from:
         </div>
       ) : null}
       <p className="mt-2 text-[11px] text-muted">
-        {t('ps.ribbonHelp', '▶ entrou · 💻 fechou a tampa · 💤 suspensão · 🌙 suspenso pelo menu · 🚪 saiu · 📶 caiu a internet. Faixa cinza-escura = fora do escritório.')}
+        <EmoText size={13} text={t('ps.ribbonHelp', '▶ entrou · 💻 fechou a tampa · 💤 suspensão · 🌙 suspenso pelo menu · 🚪 saiu · 📶 caiu a internet. Faixa cinza-escura = fora do escritório.')} />
       </p>
     </div>
   );
@@ -480,7 +481,7 @@ function Events({ sessions, now, hm, showDate }: { sessions: Session[]; now: num
     const sleep = reason ? SLEEP_REASONS.includes(reason) : false;
     rows.push(
       <li key={`o${i}`} className={cx('flex items-start gap-2 rounded-lg px-3 py-1.5', sleep ? 'border border-gold/40 bg-gold/10' : 'bg-panel-2')}>
-        <span className="w-4">{p.end === null ? '🟢' : (END_REASON_ICON[reason!] ?? '■')}</span>
+        <span className={cx('w-4', p.end === null && 'text-ok')}>{p.end === null ? <Emo e="🟢" size={14} /> : <Emo e={END_REASON_ICON[reason!] ?? '■'} size={14} />}</span>
         <span className={cx('shrink-0 tabular-nums text-stone-100', showDate ? 'w-36' : 'w-12')}>{p.end === null ? '—' : showDate ? showDate(p.end) : hm(p.end)}</span>
         <span className="flex-1">
           {p.end === null ? t('ps.stillIn', 'Ainda no escritório') : (END_REASON_LABEL[reason!] ?? reason)}
@@ -511,7 +512,7 @@ function WeekView({ st, cats, hm, openDay }: { st: Stats; cats: Activity[]; hm: 
     <div className="space-y-4">
       <Section title={t('ps.weekly', 'Horas por dia')} right={<span className="text-xs text-muted">{t('ps.avg', 'Média trabalhada nos dias com entrada: {{v}}', { v: dur(avg) })}</span>}>
         <StackedBars
-          buckets={st.buckets.map((b, i) => ({ label: b.label, ms: b.ms, sub: st.days[i]?.sleepExits ? `💤 ${st.days[i].sleepExits}` : undefined }))}
+          buckets={st.buckets.map((b, i) => ({ label: b.label, ms: b.ms, sub: st.days[i]?.sleepExits ? t('ps.sleepShort', '{{n}} susp.', { n: st.days[i].sleepExits }) : undefined }))}
           cats={cats}
           max={topH * 3600_000}
           ticks={ticks}

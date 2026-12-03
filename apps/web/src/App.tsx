@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { isAdminRole } from '@office-imp/shared';
-import { Button, Spinner, cx } from '@office-imp/ui';
+import { Button, CloseGlyph, Spinner, cx } from '@office-imp/ui';
 import { t } from './lib/i18n';
 import { desktop, useSession, useToasts } from './lib/session';
 import { ChangePasswordGate, MonitoringGate, TotpGate } from './pages/Gates';
@@ -34,13 +34,14 @@ function Toasts() {
   return (
     <div className="pointer-events-none fixed right-4 top-4 z-[70] flex w-80 flex-col gap-2">
       {toasts.map((x) => (
-        <div key={x.id} className={cx('oi-pop pointer-events-auto rounded-xl border bg-panel p-3 text-sm shadow-xl', x.kind === 'error' ? 'border-danger/60' : x.kind === 'ok' ? 'border-ok/50' : 'border-line')}>
+        <div key={x.id} className={cx('oi-pop pointer-events-auto rounded-xl border bg-panel py-2.5 pl-3.5 pr-2 text-sm shadow-[0_18px_48px_rgba(0,0,0,0.55)]', x.kind === 'error' ? 'border-danger/50' : x.kind === 'ok' ? 'border-ok/40' : 'border-white/[0.08]')}>
           <div className="flex items-start gap-2">
-            <span className="flex-1 whitespace-pre-wrap break-words">
+            <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', x.kind === 'error' ? 'bg-danger' : x.kind === 'ok' ? 'bg-ok' : 'bg-gold')} />
+            <span className="flex-1 whitespace-pre-wrap break-words leading-snug">
               <EmoText text={x.text} />
             </span>
-            <button type="button" aria-label={t('app.close', 'Fechar')} className="text-muted hover:text-stone-100" onClick={() => dismiss(x.id)}>
-              ✕
+            <button type="button" aria-label={t('app.close', 'Fechar')} title={t('app.close', 'Fechar')} className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted hover:bg-white/[0.08] hover:text-stone-100" onClick={() => dismiss(x.id)}>
+              <CloseGlyph size={14} />
             </button>
           </div>
           {x.action ? (
