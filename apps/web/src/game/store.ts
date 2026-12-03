@@ -13,11 +13,14 @@ export interface OfficeInfo {
   settings: { awayMinutes: number; notesRestrictedToAdmins: boolean; monitoringNotice: string; interactionDistance?: number };
 }
 
+/** Abas das Configurações (cada assunto separado). */
+export type SettingsTab = 'audio' | 'video' | 'screen' | 'office' | 'account';
+
 export type ModalState =
   | { kind: 'object'; object: MapObject }
   | { kind: 'desk'; deskId: string }
   | { kind: 'profile'; playerId: string }
-  | { kind: 'settings' }
+  | { kind: 'settings'; tab?: SettingsTab }
   | { kind: 'radio' }
   | { kind: 'calendar' }
   | { kind: 'mapmaker' }

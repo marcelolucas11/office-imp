@@ -893,10 +893,12 @@ export class OfficeScene extends Phaser.Scene {
 
   private keyDir(): Dir | null {
     const k = this.keys;
-    if (k.UP.isDown || k.W.isDown) return 'up';
-    if (k.DOWN.isDown || k.S.isDown) return 'down';
-    if (k.LEFT.isDown || k.A.isDown) return 'left';
-    if (k.RIGHT.isDown || k.D.isDown) return 'right';
+    // com ⌘/Ctrl é atalho (⌘D microfone, ⌘E câmera…), não passo: as letras W A S D não andam
+    const on = (key: Phaser.Input.Keyboard.Key) => key.isDown && !key.ctrlKey && !key.metaKey;
+    if (k.UP.isDown || on(k.W)) return 'up';
+    if (k.DOWN.isDown || on(k.S)) return 'down';
+    if (k.LEFT.isDown || on(k.A)) return 'left';
+    if (k.RIGHT.isDown || on(k.D)) return 'right';
     return null;
   }
 

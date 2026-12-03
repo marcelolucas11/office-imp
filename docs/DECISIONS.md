@@ -103,3 +103,33 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
   `X-Forwarded-For` apenas quando quem conecta é a própria máquina ou a rede do Docker.
 - **Compressão no build, não no proxy.** Cada VPS tem um proxy diferente (o Traefik do Easypanel
   não comprime por padrão); com `.br`/`.gz` prontos, o app sai comprimido em qualquer instalação.
+
+
+## Interface 1.12.0 (03/12/2026)
+
+- **Um só desenho de botão.** `IconButton` (pacote `ui`) com tons nomeados: `on` (ligado, cinza),
+  `off` (desligado/silenciado, vermelho discreto), `live` (transmitindo: tela e mão, dourado),
+  `active` (menu/painel aberto) e `accent` (opção escolhida). Ícones só de traço, pelo nome
+  (`Ico name="mic"`), todos do Lucide. A dica dos botões é CSS (`.oi-tip`), sem JavaScript.
+- **Microfone, câmera e tela como botões com seta**, igual ao Google Meet: o clique principal
+  liga/desliga e a seta abre os dispositivos e a qualidade. Assim quem quer trocar o fone não precisa
+  abrir as Configurações.
+- **Controles da pessoa no centro do vídeo**, aparecendo só com o mouse em cima (ou com o foco do
+  teclado). O menu "⋯" continua com tudo (ocultar, desligar para todos); o clique direito também abre.
+  Em quadros muito pequenos fica só o "⋯".
+- **Configurações em abas** (Áudio, Vídeo, Tela compartilhada, Escritório, Conta), abertas direto na
+  aba certa pelos menus (`modal: { kind: 'settings', tab }`).
+- **Visualização Simplificada e mini-mapa foram para o menu de layout** ("Visualização"), e o Modo Mini
+  ganhou botão próprio. O botão do olho saiu da barra.
+- **Atalhos ⌘/Ctrl + D e + E** para microfone e câmera (os mesmos do Google Meet). No mapa, as letras
+  de andar são ignoradas com ⌘/Ctrl apertado, para o atalho não mover o boneco.
+- **"Modo parado"** (`html[data-still]`): com a janela escondida/minimizada (app desktop), a aba em
+  segundo plano ou o Modo Mini, todas as animações e transições CSS ficam desligadas. Necessário
+  porque o app desktop roda com `backgroundThrottling: false` (para a call não parar) e o Chromium
+  continuaria animando a janela escondida.
+- **Sem desfoque de fundo (`backdrop-filter`)** nas barras e menus por cima do mapa: o canvas do mapa
+  é redesenhado e o desfoque obrigaria a placa de vídeo a recalcular tudo a cada quadro. As barras usam
+  fundo quase opaco.
+- **Barra, cartão e vídeos com seletores rasos** (`useShallow`): andar pelo mapa muda as posições a
+  cada lote, e antes isso redesenhava a barra inteira e os vídeos.
+

@@ -7,6 +7,7 @@ import { CLIENT_LABEL, NET_GROUP_LABEL, type HealthSample, type NetGroup, type N
 import { Badge, Button, Empty, Select, Spinner, Toggle, cx } from '@office-imp/ui';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
+import { Emo } from '../lib/icons';
 import { OfficeSelect, Page, useOfficeChoice } from './util';
 
 interface NetEvent {
@@ -572,7 +573,8 @@ function PeopleTable({ people, onPick, selected }: { people: Person[]; onPick: (
                 )}
                 {p.otherSession ? (
                   <span className="ml-1 text-[11px] text-amber-300" title={t('net.twoPlaces', 'Abriu em dois lugares')}>
-                    🔁{p.otherSession}
+                    <Emo e="🔁" size={12} />
+                    {p.otherSession}
                   </span>
                 ) : null}
               </td>

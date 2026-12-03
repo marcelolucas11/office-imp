@@ -11,7 +11,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import type { Track } from 'livekit-client';
 import { STATUS_COLOR, STATUS_LABEL, type Status } from '@office-imp/shared';
-import { cx } from '@office-imp/ui';
+import { ICON_TONE, cx, type IconTone } from '@office-imp/ui';
 import { avatarPortrait } from '../game/art/avatar';
 import { net } from '../game/net';
 import { useGame } from '../game/store';
@@ -368,7 +368,7 @@ function StatusMenu({ me, onDone, extra }: { me: { status: Status; away: boolean
   const current: Status | 'AWAY' = me.away ? 'AWAY' : me.status;
   const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
   return (
-    <div className="oi-pop w-[220px] rounded-2xl border border-line bg-panel p-1.5 text-stone-100 shadow-[0_10px_28px_rgba(0,0,0,0.6)]" style={noDrag} data-testid="mini-status-menu">
+    <div className="oi-pop w-[220px] rounded-2xl border border-white/[0.08] bg-panel p-1.5 text-stone-100 shadow-[0_10px_28px_rgba(0,0,0,0.6)]" style={noDrag} data-testid="mini-status-menu">
       {(['AVAILABLE', 'BUSY', 'DND', 'AWAY'] as const).map((s) => (
         <button
           key={s}
@@ -378,7 +378,7 @@ function StatusMenu({ me, onDone, extra }: { me: { status: Status; away: boolean
             net.setStatus(s);
             onDone();
           }}
-          className={cx('block w-full rounded-xl px-2.5 py-2 text-left hover:bg-panel-3', current === s && 'bg-panel-3')}
+          className={cx('block w-full rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]', current === s && 'bg-white/[0.06]')}
         >
           <span className="flex items-center gap-2.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR[s] }} />
@@ -393,11 +393,11 @@ function StatusMenu({ me, onDone, extra }: { me: { status: Status; away: boolean
         </button>
       ))}
       {extra}
-      <div className="my-1 h-px bg-line" />
-      <button type="button" data-testid="mini-back" onClick={exitMini} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium hover:bg-panel-3">
+      <div className="mx-1 my-1.5 h-px bg-white/[0.07]" />
+      <button type="button" data-testid="mini-back" onClick={exitMini} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors hover:bg-white/[0.07]">
         <ExpandIcon size={13} /> {t('mini.backOffice', 'Voltar ao escritório')}
       </button>
-      <button type="button" data-testid="mini-close" onClick={closeMini} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium hover:bg-panel-3">
+      <button type="button" data-testid="mini-close" onClick={closeMini} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-medium transition-colors hover:bg-white/[0.07]">
         <CloseIcon /> {t('mini.close', 'Fechar o Modo Mini')}
       </button>
     </div>
@@ -455,10 +455,10 @@ function MiniIcon({ target, size, setSize, max }: { target: Target; size: number
           onDone={() => setMenu(false)}
           extra={
             <div className="mt-1 flex gap-1 px-1">
-              <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} active={mic} disabled={me.status === 'DND'} onClick={() => void av.setMic(!mic)} testId="mini-mic">
+              <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={me.status === 'DND'} onClick={() => void av.setMic(!mic)} testId="mini-mic">
                 {mic ? <MicOn /> : <MicOff />}
               </MiniBtn>
-              <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} active={cam} disabled={me.status === 'DND'} onClick={() => void av.setCam(!cam)} testId="mini-cam">
+              <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} tone={cam ? 'on' : 'off'} disabled={me.status === 'DND'} onClick={() => void av.setCam(!cam)} testId="mini-cam">
                 <CamIcon off={!cam} />
               </MiniBtn>
             </div>
@@ -654,19 +654,19 @@ function MiniTiles({ target, tileW, setTileW }: { target: Target; tileW: number;
       ) : null}
 
       {/* barra de controles: arrastar, microfone, câmera, tela, status e voltar */}
-      <div className="flex items-center gap-1 rounded-2xl border border-white/10 bg-panel/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
+      <div className="flex items-center gap-1 rounded-2xl border border-white/[0.08] bg-panel/95 p-1 shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
         {desk ? (
           <span {...drag} className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center text-muted active:cursor-grabbing" title={t('mini.drag', 'Arraste para mover')} data-testid="mini-drag">
             <DragDots />
           </span>
         ) : null}
-        <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} active={mic} disabled={dnd} onClick={() => void av.setMic(!mic)} testId="mini-mic">
+        <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={dnd} onClick={() => void av.setMic(!mic)} testId="mini-mic">
           {mic ? <MicOn /> : <MicOff />}
         </MiniBtn>
-        <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} active={cam} disabled={dnd} onClick={() => void av.setCam(!cam)} testId="mini-cam">
+        <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} tone={cam ? 'on' : 'off'} disabled={dnd} onClick={() => void av.setCam(!cam)} testId="mini-cam">
           <CamIcon off={!cam} />
         </MiniBtn>
-        <MiniBtn label={screen ? t('bar.screenOff', 'Parar de compartilhar a tela') : t('bar.screenOn', 'Compartilhar a tela')} active={screen} disabled={dnd} onClick={() => void av.setScreen(!screen)} testId="mini-screen">
+        <MiniBtn label={screen ? t('bar.screenOff', 'Parar de compartilhar a tela') : t('bar.screenOn', 'Compartilhar a tela')} tone={screen ? 'live' : 'on'} disabled={dnd} onClick={() => void av.setScreen(!screen)} testId="mini-screen">
           <ScreenIcon />
         </MiniBtn>
         <button
@@ -675,7 +675,7 @@ function MiniTiles({ target, tileW, setTileW }: { target: Target; tileW: number;
           data-testid="mini-status"
           onClick={() => setMenu((v) => !v)}
           title={t('mini.status', 'Mudar o status')}
-          className={cx('flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-1.5 text-[12px] font-medium hover:bg-panel-3', menu && 'bg-panel-3')}
+          className={cx('flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-1.5 text-[12px] font-medium transition-colors hover:bg-white/[0.08]', menu && 'bg-white/[0.12]')}
         >
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[status] }} />
           {!desk || tileW >= 260 ? <span className="truncate whitespace-nowrap">{STATUS_LABEL[status]}</span> : null}
@@ -698,7 +698,7 @@ function IconBtn({ label, active, onClick, children, testId }: { label: string; 
       data-testid={testId}
       onClick={onClick}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-lg text-stone-200 transition-colors hover:bg-panel-3 hover:text-white', active && 'bg-panel-3 text-white')}
+      className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-lg text-stone-200 transition-colors hover:bg-white/[0.08] hover:text-white', active && 'bg-white/[0.12] text-white')}
     >
       {children}
     </button>
@@ -747,7 +747,7 @@ const PeopleIcon = () => (
   </svg>
 );
 
-function MiniBtn({ label, active, disabled, onClick, children, testId }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode; testId?: string }) {
+function MiniBtn({ label, tone = 'default', disabled, onClick, children, testId }: { label: string; tone?: IconTone; disabled?: boolean; onClick: () => void; children: React.ReactNode; testId?: string }) {
   return (
     <button
       type="button"
@@ -757,7 +757,7 @@ function MiniBtn({ label, active, disabled, onClick, children, testId }: { label
       disabled={disabled}
       onClick={onClick}
       style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors disabled:opacity-40', active ? 'bg-gold text-ink' : 'bg-panel-3 text-stone-100 hover:bg-line')}
+      className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-xl transition-colors disabled:opacity-40', ICON_TONE[tone])}
     >
       {children}
     </button>

@@ -5,9 +5,6 @@ import {
   DESK_DECOR_TYPES,
   DESK_RUG_TYPE,
   MAX_DESK_DECOR,
-  MAX_INTERACTION_DISTANCE,
-  MIN_INTERACTION_DISTANCE,
-  DEFAULT_INTERACTION_DISTANCE,
   OBJECT_DEFS,
   OBJECT_GROUPS,
   ROLE_LABEL,
@@ -25,16 +22,14 @@ import {
   parseYouTubeUrl,
   type MapObject,
 } from '@office-imp/shared';
-import { Badge, Button, Empty, Field, Input, Modal, Select, Spinner, Tabs, Textarea, Toggle, cx } from '@office-imp/ui';
+import { Badge, Button, Empty, Field, Input, Modal, Select, Spinner, Tabs, Textarea, cx } from '@office-imp/ui';
 import { avatarPortrait } from '../game/art/avatar';
 import { objectIcon } from '../game/art/objects';
-import { setReduceMotion, useMotion } from '../game/motion';
 import { net } from '../game/net';
 import { useGame } from '../game/store';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
-import { desktop, toast, useSession } from '../lib/session';
-import { av, useAv } from './av';
+import { toast, useSession } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
 import { Emo, EmoText } from '../lib/icons';
@@ -668,106 +663,8 @@ export function CustomStatusModal() {
   );
 }
 
-// ---------- preferências ----------
-export function SettingsModal() {
-  const s = useAv();
-  const motion = useMotion();
-  const me = useGame((g) => g.players[g.meId]);
-  const canAdmin = useGame((g) => g.canAdmin);
-  const { logout } = useSession();
-  const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
-  const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
-  const [outs, setOuts] = useState<MediaDeviceInfo[]>([]);
-  const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
-  useEffect(() => {
-    void av.devices('audioinput').then(setMics);
-    void av.devices('videoinput').then(setCams);
-    void av.devices('audiooutput').then(setOuts);
-  }, []);
-  const dev = (label: string, list: MediaDeviceInfo[], value: string, kind: 'audioinput' | 'videoinput' | 'audiooutput') => (
-    <Field label={label}>
-      <Select value={value} onChange={(e) => void av.setDevice(kind, e.target.value)}>
-        <option value="">{t('settings.default', 'Padrão do sistema')}</option>
-        {list.map((d) => (
-          <option key={d.deviceId} value={d.deviceId}>
-            {d.label || d.deviceId.slice(0, 8)}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
-  return (
-    <Modal title={t('settings.title', 'Áudio, vídeo e preferências')} onClose={close}>
-      <div className="space-y-4">
-        {dev(t('settings.mic', 'Microfone'), mics, s.micId, 'audioinput')}
-        <p className="text-xs text-muted" data-testid="voice-filter-note">
-          {t('settings.noiseAlways', 'Filtro de voz sempre ligado: só a sua voz vai para a conversa. O som do computador (música, vídeos, outras abas e apps) e o barulho em volta — celular tocando música ou vídeo, TV, rua, teclado — ficam de fora.')}
-        </p>
-        <Field
-          label={t('settings.micFilter', 'Intensidade do filtro')}
-          hint={t('settings.micFilterHint', 'Forte: só passa quem está bem perto do microfone. Leve: use se a sua voz estiver cortando.')}
-        >
-          <Select value={s.micFilter} onChange={(e) => av.setMicFilter(e.target.value as 'light' | 'normal' | 'strong')}>
-            <option value="strong">{t('settings.micFilterStrong', 'Forte')}</option>
-            <option value="normal">{t('settings.micFilterNormal', 'Normal (recomendado)')}</option>
-            <option value="light">{t('settings.micFilterLight', 'Leve')}</option>
-          </Select>
-        </Field>
-        {dev(t('settings.cam', 'Câmera'), cams, s.camId, 'videoinput')}
-        {dev(t('settings.out', 'Saída de som'), outs, s.outId, 'audiooutput')}
-        <Toggle checked={s.hd} onChange={(v) => void av.setPrefs({ hd: v })} label={t('settings.hd', 'Vídeo em HD (usa mais internet)')} />
-        <div className="grid grid-cols-2 gap-3" data-testid="screen-quality">
-          <Field label={t('settings.screenRes', 'Qualidade da tela compartilhada')}>
-            <Select value={s.screenRes} onChange={(e) => void av.setScreenPrefs({ screenRes: e.target.value === '1440' ? '1440' : '1080' })} data-testid="screen-res">
-              <option value="1080">{t('settings.screen1080', 'Full HD (1080p)')}</option>
-              <option value="1440">{t('settings.screen1440', '2K (1440p)')}</option>
-            </Select>
-          </Field>
-          <Field label={t('settings.screenFor', 'Priorizar')}>
-            <Select value={s.screenFor} onChange={(e) => void av.setScreenPrefs({ screenFor: e.target.value === 'motion' ? 'motion' : 'text' })} data-testid="screen-for">
-              <option value="text">{t('settings.screenText', 'Nitidez (texto, planilhas, código)')}</option>
-              <option value="motion">{t('settings.screenMotion', 'Movimento (vídeos)')}</option>
-            </Select>
-          </Field>
-        </div>
-        <p className="-mt-2 text-xs text-muted">
-          {t('settings.screenHint', 'A tela sempre chega na resolução escolhida: se a internet de alguém apertar, ela fica com menos quadros por segundo, mas não pixela. 2K precisa de uma internet mais forte de quem compartilha.')}
-        </p>
-        <Toggle checked={s.hearNearby} onChange={(v) => void av.setPrefs({ hearNearby: v })} label={t('settings.hear', 'Ouvir quem está por perto na área aberta')} />
-        <div className="space-y-1" data-testid="reduce-motion">
-          <Toggle checked={motion.reduce} onChange={setReduceMotion} label={t('settings.reduceMotion', 'Reduzir animações do cenário (telas, luzes, vapor, peixes, árvores e nuvens ficam paradas)')} />
-          {!motion.explicit ? <p className="pl-14 text-[11px] text-muted">{t('settings.reduceMotionSystem', 'Seguindo a opção “reduzir movimento” do sistema até você escolher aqui.')}</p> : null}
-        </div>
-        {canAdmin ? (
-          <Field
-            label={t('settings.distanceAdmin', 'Distância de interação do escritório: {{n}} blocos', { n: me?.distance ?? DEFAULT_INTERACTION_DISTANCE })}
-            hint={t('settings.distanceAdminHint', 'Vale para todos no escritório. O padrão é 2 blocos. Em salas e mesas o raio não vale.')}
-          >
-            <input type="range" min={MIN_INTERACTION_DISTANCE} max={MAX_INTERACTION_DISTANCE} value={me?.distance ?? DEFAULT_INTERACTION_DISTANCE} onChange={(e) => net.send('distance', { value: Number(e.target.value) })} className="w-full accent-[#d7b870]" />
-          </Field>
-        ) : (
-          <p className="text-xs text-muted">{t('settings.distanceInfo', 'Distância de interação: {{n}} blocos (definida pela administração).', { n: me?.distance ?? DEFAULT_INTERACTION_DISTANCE })}</p>
-        )}
-        {!desktop && perm !== 'granted' ? (
-          <Button small variant="ghost" onClick={() => void Notification.requestPermission().then(setPerm)}>
-            {t('settings.notify', 'Ativar notificações de acenos e mensagens')}
-          </Button>
-        ) : null}
-        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-          {desktop ? (
-            <Button small variant="ghost" onClick={() => desktop?.changeServer()}>
-              {t('shell.changeServer', 'trocar servidor')}
-            </Button>
-          ) : null}
-          <Button small variant="subtle" onClick={() => void logout().then(() => location.assign('/login'))}>
-            {t('settings.logout', 'Sair da conta')}
-          </Button>
-          <span className="ml-auto self-center text-[11px] text-muted">v{__APP_VERSION__}</span>
-        </div>
-      </div>
-    </Modal>
-  );
-}
+// ---------- configurações (em abas, em Settings.tsx) ----------
+export { SettingsModal } from './Settings';
 
 // ---------- agenda (Google Calendar) ----------
 interface CalEvent {

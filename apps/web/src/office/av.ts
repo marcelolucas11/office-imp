@@ -876,6 +876,11 @@ class AvManager {
     }
   }
 
+  /** Volume do seu microfone agora (0 a 1), para o medidor das Configurações. */
+  micLevel(): number {
+    return this.meter.level;
+  }
+
   devices(kind: MediaDeviceKind) {
     return Room.getLocalDevices(kind).catch(() => [] as MediaDeviceInfo[]);
   }

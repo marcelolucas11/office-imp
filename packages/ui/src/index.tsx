@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -9,8 +9,8 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 type Variant = 'primary' | 'ghost' | 'subtle' | 'danger';
 const VARIANT: Record<Variant, string> = {
   primary: 'bg-gold text-ink hover:bg-gold-soft font-semibold',
-  ghost: 'border border-line text-stone-100 hover:border-gold hover:text-gold',
-  subtle: 'bg-panel-3 text-stone-100 hover:bg-line',
+  ghost: 'border border-white/10 text-stone-100 hover:border-gold/60 hover:text-gold',
+  subtle: 'bg-white/[0.07] text-stone-100 hover:bg-white/[0.12]',
   danger: 'bg-danger/90 text-white hover:bg-danger font-semibold',
 };
 
@@ -19,26 +19,117 @@ export function Button({ variant = 'primary', small, className, ...rest }: Butto
     <button
       type="button"
       {...rest}
-      className={cx('inline-flex items-center justify-center gap-2 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50', small ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm', VARIANT[variant], className)}
+      className={cx('inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50', small ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm', VARIANT[variant], className)}
     />
   );
 }
 
-export function IconButton({ active, danger, label, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; danger?: boolean; label: string }) {
+/**
+ * Estado visual de um botão de ícone:
+ *  - `on`: ligado (microfone, câmera) · `off`: desligado/silenciado (vermelho discreto)
+ *  - `live`: você está transmitindo algo (tela, mão levantada) · `active`: menu ou painel aberto
+ *  - `accent`: opção escolhida/ligada (dourado suave)
+ */
+export type IconTone = 'default' | 'on' | 'off' | 'live' | 'active' | 'accent';
+export const ICON_TONE: Record<IconTone, string> = {
+  default: 'text-stone-200 hover:bg-white/[0.08] hover:text-white',
+  on: 'bg-white/[0.08] text-white hover:bg-white/[0.13]',
+  off: 'bg-danger/[0.16] text-red-400 hover:bg-danger/25 hover:text-red-300',
+  live: 'bg-gold text-ink hover:bg-gold-soft',
+  active: 'bg-white/[0.12] text-white',
+  accent: 'bg-gold/15 text-gold hover:bg-gold/25',
+};
+
+/** Dica escura que aparece sobre o botão com o mouse (no lugar do `title` do sistema). */
+export function Tip({ children, side = 'top' }: { children: ReactNode; side?: 'top' | 'bottom' }) {
+  return (
+    <span role="tooltip" className="oi-tip" data-side={side}>
+      {children}
+    </span>
+  );
+}
+
+export function IconButton({
+  active,
+  danger,
+  tone,
+  label,
+  tip,
+  tipSide,
+  small,
+  shape = 'square',
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  active?: boolean;
+  danger?: boolean;
+  tone?: IconTone;
+  label: string;
+  tip?: ReactNode | false;
+  tipSide?: 'top' | 'bottom';
+  small?: boolean;
+  /** `left`: metade esquerda de um botão com seta · `wide`: largura pelo conteúdo. */
+  shape?: 'square' | 'left' | 'wide';
+  ref?: Ref<HTMLButtonElement>;
+}) {
+  const look: IconTone = tone ?? (active ? 'active' : 'default');
+  const h = small ? 'h-8' : 'h-10';
   return (
     <button
       type="button"
-      title={label}
       aria-label={label}
       {...rest}
       className={cx(
-        'relative grid h-10 w-10 place-items-center rounded-xl text-lg transition-colors disabled:opacity-40',
-        danger ? 'bg-danger/90 text-white hover:bg-danger' : active ? 'bg-gold text-ink' : 'bg-panel-3 text-stone-100 hover:bg-line',
+        'oi-has-tip relative grid shrink-0 place-items-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35',
+        shape === 'wide' ? cx(h, 'px-2.5') : cx(h, small ? 'w-8' : 'w-10'),
+        shape === 'left' ? 'rounded-l-xl' : small ? 'rounded-lg' : 'rounded-xl',
+        danger ? 'bg-danger/90 text-white hover:bg-danger' : ICON_TONE[look],
         className,
       )}
     >
       {children}
+      {tip === false ? null : <Tip side={tipSide}>{tip ?? label}</Tip>}
     </button>
+  );
+}
+
+/** Barra deslizante com o trecho preenchido em dourado. */
+export function Range({ value, min = 0, max = 100, onChange, className, style, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value' | 'type'> & { value: number; min?: number; max?: number; onChange: (v: number) => void }) {
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  return (
+    <input
+      type="range"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      {...rest}
+      className={cx('oi-range', className)}
+      style={{ ...style, ['--fill' as string]: `${Math.max(0, Math.min(100, pct))}%` }}
+    />
+  );
+}
+
+/** Escolha entre poucas opções lado a lado (ex.: Leve · Normal · Forte). */
+export function Segmented<T extends string>({ value, options, onChange, label, className, testid, full }: { value: T; options: { id: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; label: string; className?: string; testid?: string; full?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label={label} data-testid={testid} className={cx('inline-flex gap-0.5 rounded-xl bg-white/[0.05] p-0.5 ring-1 ring-inset ring-white/[0.06]', full && 'flex w-full', className)}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          title={o.title}
+          data-testid={testid ? `${testid}-${o.id}` : undefined}
+          onClick={() => onChange(o.id)}
+          className={cx('rounded-[10px] px-3 py-1.5 text-xs font-medium transition-colors', full && 'flex-1', value === o.id ? 'bg-panel-3 text-gold shadow-[0_1px_2px_rgba(0,0,0,0.4)] ring-1 ring-inset ring-gold/25' : 'text-muted hover:text-stone-100')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -79,9 +170,9 @@ export function Badge({ color = 'gold', children }: { color?: 'gold' | 'gray' | 
   return <span className={cx('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium', c)}>{children}</span>;
 }
 
-export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+export function Toggle({ checked, onChange, label, disabled, hint, testid }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; hint?: ReactNode; testid?: string }) {
   return (
-    <label className={cx('flex cursor-pointer items-center gap-3 text-sm', disabled && 'cursor-not-allowed opacity-50')}>
+    <label className={cx('flex cursor-pointer items-start gap-3 text-sm', disabled && 'cursor-not-allowed opacity-50')} data-testid={testid}>
       <button
         type="button"
         role="switch"
@@ -89,11 +180,14 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
         aria-label={label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={cx('relative h-6 w-11 shrink-0 rounded-full transition-colors', checked ? 'bg-gold' : 'bg-panel-3')}
+        className={cx('relative mt-px h-5 w-9 shrink-0 rounded-full transition-colors', checked ? 'bg-gold' : 'bg-white/15')}
       >
-        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all', checked ? 'left-[22px]' : 'left-0.5')} />
+        <span className={cx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.4)] transition-[left]', checked ? 'left-[18px]' : 'left-0.5')} />
       </button>
-      <span>{label}</span>
+      <span className="min-w-0">
+        <span className="block leading-5">{label}</span>
+        {hint ? <span className="mt-0.5 block text-xs leading-snug text-muted">{hint}</span> : null}
+      </span>
     </label>
   );
 }
@@ -102,25 +196,39 @@ export function Spinner({ className }: { className?: string }) {
   return <span className={cx('inline-block h-4 w-4 animate-spin rounded-full border-2 border-gold border-t-transparent', className)} />;
 }
 
-export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean | 'full'; footer?: ReactNode }) {
+/** "X" de fechar, de traço (igual aos ícones da interface). */
+export function CloseGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function Modal({ title, onClose, children, wide, footer, bodyClass, testid }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean | 'full' | 'lg'; footer?: ReactNode; bodyClass?: string; testid?: string }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div role="dialog" aria-label={title} className={cx('flex max-h-[92vh] w-full flex-col rounded-2xl border border-line bg-panel shadow-2xl', wide === 'full' ? 'h-[92vh] max-w-[96vw]' : wide ? 'max-w-4xl' : 'max-w-md')}>
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
-          <h2 className="text-base font-semibold text-gold">{title}</h2>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div
+        role="dialog"
+        aria-label={title}
+        data-testid={testid}
+        className={cx('oi-pop flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-panel shadow-[0_24px_64px_rgba(0,0,0,0.6)]', wide === 'full' ? 'h-[92vh] max-w-[96vw]' : wide === 'lg' ? 'max-w-3xl' : wide ? 'max-w-4xl' : 'max-w-md')}
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-white/[0.06] py-3 pl-5 pr-3">
+          <h2 className="text-[15px] font-semibold text-gold">{title}</h2>
           {onClose ? (
-            <button type="button" aria-label="Fechar" onClick={onClose} className="rounded-lg px-2 py-1 text-muted hover:bg-panel-3 hover:text-stone-100">
-              ✕
+            <button type="button" aria-label="Fechar" title="Fechar" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-white/[0.08] hover:text-stone-100">
+              <CloseGlyph />
             </button>
           ) : null}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
-        {footer ? <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div> : null}
+        <div className={cx('min-h-0 flex-1 overflow-auto', bodyClass ?? 'p-5')}>{children}</div>
+        {footer ? <div className="flex justify-end gap-2 border-t border-white/[0.06] px-5 py-3">{footer}</div> : null}
       </div>
     </div>,
     document.body,
