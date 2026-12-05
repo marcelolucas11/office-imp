@@ -247,7 +247,11 @@ class AvManager {
   private current = '';
   private view: AvView = NO_VIEW;
   private active = false;
-  private meter = new MicMeter((v) => useAv.setState({ meSpeaking: v }));
+  private meter = new MicMeter(
+    (v) => useAv.setState({ meSpeaking: v }),
+    // a faixa medida acabou (troca de microfone, filtro reiniciado): passa a medir a nova
+    () => this.pushLocal(),
+  );
   private nrBusy = false;
   private chain: Promise<void> = Promise.resolve();
   private want = { mic: false, cam: false };
@@ -658,9 +662,12 @@ class AvManager {
     useAv.setState({ ...st, localCam: cam?.track && !cam.isMuted ? cam.track : null, localScreen: scr?.track ?? null });
     const mic = lp?.getTrackPublication(Track.Source.Microphone);
     const micLive = Boolean(st.mic && mic?.track && !mic.isMuted);
-    this.meter.watch(micLive ? mic!.track!.mediaStreamTrack : null);
-    // microfone desligado: o filtro de voz (rede neural) para de processar silêncio
     const proc = mic?.audioTrack?.getProcessor();
+    // a borda verde mede o que sai de fato para a call (depois do filtro de voz): acende quando o
+    // som está indo, não com o barulho que o filtro corta
+    const sent = proc instanceof NoiseReducer && proc.processedTrack?.readyState === 'live' ? proc.processedTrack : null;
+    this.meter.watch(micLive ? (sent ?? mic!.track!.mediaStreamTrack) : null);
+    // microfone desligado: o filtro de voz (rede neural) para de processar silêncio
     if (proc instanceof NoiseReducer) proc.setActive(micLive);
     const key = JSON.stringify(st);
     if (key !== this.lastMedia) {

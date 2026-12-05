@@ -20,7 +20,8 @@ import { CalendarModal, CustomStatusModal, DeskModal, MyDeskModal, ObjectModal, 
 import { AvatarModal } from './AvatarEditor';
 import { RadioDock, RadioModal } from './Radio';
 import { createGame } from './scene';
-import { playSound } from './sounds';
+import { playSound, primeSounds, setSoundOutput } from './sounds';
+import { WavePopups } from './WavePopup';
 import { Emo, EmoText } from '../lib/icons';
 
 const Mapmaker = lazy(() => import('./Mapmaker'));
@@ -111,12 +112,29 @@ function useOfficeBehaviors() {
     const offMini = desktop?.onMiniChanged((on) => useGame.setState({ mini: on }));
     const offVisible = desktop?.onWindowVisible?.((visible) => useGame.setState({ winHidden: !visible }));
     const offSound = bus.on('sound', (k) => playSound(k));
+    const offPrime = primeSounds();
+    // os sons de aviso tocam na saída de som escolhida nas Configurações
+    setSoundOutput(useAv.getState().outId);
+    // som quando alguém começa a compartilhar a tela: você, ou quem já está conversando com você
+    // (chegar perto de quem já estava compartilhando não toca)
+    const offAv = useAv.subscribe((st, prev) => {
+      if (st.outId !== prev.outId) setSoundOutput(st.outId);
+      if (st.screen && !prev.screen) {
+        playSound('screen');
+        return;
+      }
+      if (st.peers === prev.peers) return;
+      const before = new Map(prev.peers.map((p) => [p.id, p]));
+      if (st.peers.some((p) => p.screenOn && before.get(p.id)?.live && !before.get(p.id)?.screenOn)) playSound('screen');
+    });
     return () => {
       window.removeEventListener('keydown', onKey, true);
       offDesk?.();
       offMini?.();
       offVisible?.();
       offSound();
+      offPrime();
+      offAv();
     };
   }, []);
 
@@ -400,6 +418,7 @@ export default function OfficePage() {
           <BottomBar />
           <AdminOverlay />
           <Modals />
+          <WavePopups />
           <MiniMode />
         </>
       ) : null}

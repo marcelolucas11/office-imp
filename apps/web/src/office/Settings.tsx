@@ -14,7 +14,7 @@ import { desktop, toast, useSession } from '../lib/session';
 import { av, useAv } from './av';
 import { TrackView } from './Hud';
 import { CAM_KEY, MIC_KEY, MOD, MicFilterPicker, STATUS_KEYS, ScreenQualityPicker, deviceName, isMac, useDevices } from './kit';
-import { playTest } from './sounds';
+import { playSound, playTest, setSoundsOn, useSounds } from './sounds';
 
 const close = () => useGame.setState({ modal: null });
 
@@ -191,6 +191,7 @@ function Shortcut({ keys, label }: { keys: string[]; label: string }) {
 
 function OfficeTab() {
   const motion = useMotion();
+  const sounds = useSounds((s) => s.on);
   const me = useGame((g) => g.players[g.meId]);
   const canAdmin = useGame((g) => g.canAdmin);
   const [perm, setPerm] = useState(typeof Notification !== 'undefined' ? Notification.permission : 'denied');
@@ -211,6 +212,18 @@ function OfficeTab() {
             <span className="w-16 text-right text-xs tabular-nums text-stone-200">{t('settings.blocks', '{{n}} blocos', { n: distance })}</span>
           </div>
         ) : null}
+      </Section>
+      <Section title={t('settings.sounds', 'Sons')}>
+        <Toggle
+            testid="sounds-toggle"
+            checked={sounds}
+            onChange={(v) => {
+              setSoundsOn(v);
+              if (v) playSound('wave');
+            }}
+            label={t('settings.soundsOn', 'Sons de aviso')}
+            hint={t('settings.soundsHint', 'Aceno, mensagem recebida, tela compartilhada e início de gravação. Em “Não incomodar” acenos e mensagens não tocam.')}
+          />
       </Section>
       {!desktop && perm !== 'granted' ? (
         <Section title={t('settings.notifications', 'Notificações')}>

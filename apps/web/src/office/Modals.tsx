@@ -32,6 +32,7 @@ import { t } from '../lib/i18n';
 import { toast, useSession } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
+import { WaveButton } from './WavePopup';
 import { Emo, EmoText, Ico } from '../lib/icons';
 
 const Whiteboard = lazy(() => import('./Whiteboard'));
@@ -579,9 +580,7 @@ export function ProfileModal({ playerId }: { playerId: string }) {
           </>
         ) : (
           <>
-            <Button small onClick={() => net.send('wave', { to: p.id })}>
-              <Emo e="👋" /> {t('people.wave', 'Acenar')}
-            </Button>
+            <WaveButton id={p.id} />
             <Button
               small
               variant="ghost"

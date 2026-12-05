@@ -9,6 +9,8 @@ export const MIN_STEP_INTERVAL_MS = 85; // limite do servidor contra speed hack
 export const EMOTES = ['👋', '👍', '❤️', '😂', '🎉', '✋', '👏', '🤔', '🔥', '☕'];
 export const EMOTE_MS = 3000;
 export const CHAT_MAX_LEN = 1000;
+/** Espera entre dois acenos para a mesma pessoa (o pop-up aparece no meio da tela dela). */
+export const WAVE_COOLDOWN_MS = 30_000;
 export const EXPANSION_THRESHOLD = 0.9;
 export const DESKS_PER_BLOCK = 6;
 export const FORCE_UPDATE_SECONDS = 30;

@@ -24,7 +24,11 @@ export class MicMeter {
   private speaking = false;
   private lvl = 0;
 
-  constructor(private onChange: (speaking: boolean) => void) {}
+  constructor(
+    private onChange: (speaking: boolean) => void,
+    /** A faixa medida acabou (o microfone foi trocado ou o filtro reiniciou). */
+    private onEnded?: () => void,
+  ) {}
 
   /** Volume captado agora, de 0 a 1 (para o medidor das Configurações; 0 com o microfone desligado). */
   get level(): number {
@@ -33,6 +37,7 @@ export class MicMeter {
 
   /** Passa a medir esta faixa (ou para, com null). */
   watch(track: MediaStreamTrack | null) {
+    if (track?.readyState === 'ended') track = null;
     if (track === this.track) return;
     this.stopSource();
     this.track = track;
@@ -59,6 +64,11 @@ export class MicMeter {
     const a = this.analyser;
     const buf = this.buf;
     if (!a || !buf) return;
+    if (this.track?.readyState === 'ended') {
+      this.watch(null);
+      this.onEnded?.();
+      return;
+    }
     if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
     a.getFloatTimeDomainData(buf);
     let sum = 0;
