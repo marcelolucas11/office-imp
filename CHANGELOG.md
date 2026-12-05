@@ -3,6 +3,53 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.14.0 — 05/12/2026 — Aceno com pop-up no meio da tela, sons de aviso e borda verde em quem fala
+
+![Pop-up de aceno no meio da tela](docs/aceno-1.14/popup-no-escritorio.png)
+
+- **Aceno vira pop-up no meio da tela.** Quando alguém acena para você, aparece um cartão no centro com
+  o boneco e o nome da pessoa e os botões **Ir até lá** e **Acenar de volta** (e o **×** para fechar, ou
+  **Esc**). Ele não trava o escritório (dá para continuar andando e falando), some sozinho depois de
+  15 s (o tempo para com o mouse em cima) e, se várias pessoas acenarem, aparecem até três cartões.
+- **Mesmo com o app em segundo plano.** No app do Mac e do Windows, com outro programa na frente, o app
+  minimizado ou no **Modo Mini**, o pop-up abre numa janela própria **por cima de tudo**, no meio da
+  tela onde está o mouse (inclusive sobre apps em tela cheia), sem tirar o foco de quem está digitando
+  em outro programa. "Ir até lá" abre o escritório e leva o boneco até a pessoa. No navegador, o cartão
+  espera na página e o sistema mostra uma notificação.
+- **"Não incomodar" bloqueia:** quem está em Não incomodar não recebe pop-up nem som (quem acenou vê o
+  aviso), e mudar para Não incomodar fecha o pop-up que estiver aberto.
+- **Espera de 30 s entre acenos para a mesma pessoa.** Depois de acenar, o botão mostra quanto falta
+  ("Acenar (25 s)") e, se tentar antes, aparece "Espere 25 s para acenar de novo". A espera é conferida
+  no servidor e vale por pessoa: dá para acenar para outra pessoa na hora, e quem recebeu pode acenar de
+  volta na hora.
+- **Sons novos** (gerados pelo próprio app, curtos e baixos), cada um diferente para dar para reconhecer:
+  - **aceno** (o pop-up): três notas subindo;
+  - **compartilhamento de tela:** quando você começa a compartilhar ou alguém da sua conversa começa
+    (chegar perto de quem já estava compartilhando não toca);
+  - **mensagem recebida** no chat (para todos, perto ou direta; não toca para as suas e no máximo uma vez
+    a cada 1,2 s);
+  - **gravação de áudio começou** (notas de reunião) para quem está na sala, com outro som, mais baixo,
+    quando a gravação termina.
+  - Os sons tocam na **saída de som escolhida** nas Configurações e podem ser desligados em
+    **Configurações → Escritório → Sons de aviso**.
+- **Borda verde fina em quem está falando, agora visível com a câmera ligada.** O anel verde ficava
+  desenhado atrás da imagem e só aparecia sem câmera; agora fica por cima do vídeo (2 px), na faixa e no
+  palco. No seu próprio vídeo ele mede o som **depois do filtro de voz**, então acende quando o som está
+  saindo de fato para a call (barulho que o filtro corta não acende). No Modo Mini, o seu quadro fica
+  verde só enquanto você fala (antes ficava meio verde o tempo todo com o microfone ligado).
+- **Entrar no escritório não trava mais ~30 s quando a primeira tentativa falha.** Num computador lento
+  (ou com o servidor reiniciando), a conexão às vezes caía antes de terminar de entrar e o app ficava
+  tentando "voltar" para uma sessão que nunca existiu, até desistir e entrar de novo. Agora ele entra de
+  novo na hora; e, quando o servidor avisa que a sessão antiga não existe mais, para de insistir.
+
+### Antes de atualizar
+
+- **Servidor:** o botão **Atualizar servidor** traz o pop-up na página, os sons, a borda verde e a espera
+  de 30 s (conferida no servidor).
+- **Apps:** o pop-up **por cima de tudo com o app em segundo plano** precisa do app novo (1.14.0) no Mac e
+  no Windows: ele se atualiza sozinho (ou pelo botão de atualizar). Até lá, o app antigo mostra o cartão
+  dentro do escritório e a notificação do sistema, como no navegador.
+
 ## 1.13.0 — 03/12/2026 — Build Tool e Mapmaker: selecionar, arrastar e apagar um objeto direto no mapa
 
 ![Editando a própria mesa no mapa](docs/build-1.13/mesa-no-mapa.png)

@@ -3,6 +3,7 @@ import { Room, type Client } from '@colyseus/core';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import {
   CHAT_MAX_LEN,
+  WAVE_COOLDOWN_MS,
   CLIENT_LABEL,
   DEFAULT_AVATAR,
   DEFAULT_INTERACTION_DISTANCE,
@@ -153,6 +154,8 @@ export class OfficeRoom extends Room {
   /** areaId -> reunião em gravação */
   recordings = new Map<string, { meetingId: string; startedBy: string }>();
   private lastViews = new Map<string, AvView>();
+  /** Último aceno de uma pessoa para outra ("de>para" → quando), para a espera de 30 s entre acenos. */
+  private wavedAt = new Map<string, number>();
   /** Todos os passos do tick, em ordem (não só o último), para os outros clientes não verem saltos. */
   private pendingMoves: [string, number, number, number][] = [];
   private avDirty = true;
@@ -837,8 +840,19 @@ export class OfficeRoom extends Room {
         p.client.send('notice', { code: 'wave_dnd', name: target.state.name });
         return;
       }
+      // o aceno abre um pop-up no meio da tela da pessoa: no máximo um a cada 30 s para a mesma pessoa
+      // (guardado na sala, não na conexão: reconectar não zera a espera)
+      const now = Date.now();
+      const key = `${p.state.id}>${target.state.id}`;
+      const last = this.wavedAt.get(key) ?? 0;
+      if (now - last < WAVE_COOLDOWN_MS) {
+        p.client.send('notice', { code: 'wave_wait', name: target.state.name, to: target.state.id, seconds: Math.ceil((WAVE_COOLDOWN_MS - (now - last)) / 1000) });
+        return;
+      }
+      for (const [k, at] of this.wavedAt) if (now - at >= WAVE_COOLDOWN_MS) this.wavedAt.delete(k);
+      this.wavedAt.set(key, now);
       target.client.send('wave', { from: p.state.id, name: p.state.name });
-      p.client.send('notice', { code: 'wave_sent', name: target.state.name });
+      p.client.send('notice', { code: 'wave_sent', name: target.state.name, to: target.state.id, at: now });
     });
 
     this.on('lead', (p) => {

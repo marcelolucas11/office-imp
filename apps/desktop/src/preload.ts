@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld('officeImp', {
   installUpdateNow: () => ipcRenderer.send('install-update-now'),
   onUpdateState: (cb: (state: { status: string; version?: string; message?: string }) => void) => on('update-state', cb),
   notify: (title: string, body: string) => ipcRenderer.send('notify', title, body),
+  /** Pop-up de aceno no meio da tela, por cima de tudo (app em segundo plano, minimizado ou no Modo Mini). */
+  wavePopup: (w: unknown) => ipcRenderer.send('wave-popup', w),
+  /** Botões do pop-up de aceno: "Ir até lá" e "Acenar de volta". */
+  onWaveAction: (cb: (a: { kind: 'goto' | 'back'; from: string }) => void) => on('wave-action', cb),
   changeServer: () => ipcRenderer.send('change-server'),
 });
 

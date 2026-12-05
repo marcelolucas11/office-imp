@@ -327,6 +327,22 @@ describe('tempo real', () => {
     a.send('status', { status: 'AVAILABLE' });
   });
 
+  it('aceno chega com o nome de quem acenou; o próximo para a mesma pessoa só depois de 30 s', async () => {
+    b.send('wave', { to: ana.id });
+    expect(await a.next('wave')).toMatchObject({ from: bia.id, name: expect.any(String) });
+    expect(await b.next('notice', (d) => d.code === 'wave_sent')).toMatchObject({ to: ana.id });
+    b.send('wave', { to: ana.id });
+    const wait = await b.next('notice', (d) => d.code === 'wave_wait');
+    expect(wait.to).toBe(ana.id);
+    expect(wait.seconds).toBeGreaterThan(25);
+    expect(wait.seconds).toBeLessThanOrEqual(30);
+    await sleep(150);
+    expect(a.log.some((m) => m.type === 'wave')).toBe(false);
+    // a espera é por pessoa: a Ana pode acenar de volta na hora
+    a.send('wave', { to: bia.id });
+    expect(await b.next('wave')).toMatchObject({ from: ana.id });
+  });
+
   it('sala privada isola: token só para quem o servidor vê dentro da área', async () => {
     const c = areaCenter(meetingArea);
     expect((await ana.http.post('/api/livekit/token', { officeId, room: meetingArea.id })).status).toBe(403);

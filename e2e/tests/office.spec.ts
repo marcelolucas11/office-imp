@@ -316,6 +316,32 @@ test('status: menu, atalhos e Não incomodar bloqueando a conexão', async () =>
   await expect.poll(() => game(owner, `g.players['${empId}'].away`)).toBe(false);
 });
 
+test('aceno: pop-up no meio da tela e espera de 30 s para acenar de novo para a mesma pessoa', async () => {
+  await owner.evaluate((id) => (window as any).__oi.net.wave(id), empId);
+  const popup = emp.getByTestId('wave-popup');
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText('acenou para você');
+  // no meio da tela
+  const box = (await popup.boundingBox())!;
+  const vp = emp.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThan(4);
+  expect(Math.abs(box.y + box.height / 2 - vp.height / 2)).toBeLessThan(box.height);
+  if (process.env.E2E_SHOTS) await emp.screenshot({ path: `${process.env.E2E_SHOTS}/aceno-popup.png` });
+
+  // de novo em seguida: o servidor segura e quem acenou vê quanto falta
+  await owner.evaluate((id) => (window as any).__oi.net.send('wave', { to: id }), empId);
+  await expect(owner.getByText(/Espere \d+ s para acenar de novo/).first()).toBeVisible();
+  await emp.waitForTimeout(400);
+  await expect(emp.getByTestId('wave-popup')).toHaveCount(1);
+
+  // a espera é por pessoa: quem recebeu acena de volta pelo próprio pop-up
+  await emp.getByTestId('wave-back').click();
+  await expect(emp.getByTestId('wave-popup')).toHaveCount(0);
+  await expect(owner.getByTestId('wave-popup')).toBeVisible();
+  await owner.getByTestId('wave-close').click();
+  await expect(owner.getByTestId('wave-popup')).toHaveCount(0);
+});
+
 test('preferências: “Reduzir animações” liga e desliga e fica salva no navegador', async () => {
   // as Configurações abrem pelo menu "Mais opções", separadas em abas (a opção fica em "Escritório")
   await emp.getByRole('button', { name: 'Mais opções' }).click();

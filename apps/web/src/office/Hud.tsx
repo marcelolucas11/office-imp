@@ -98,9 +98,9 @@ function Tile({ id, name, track, kind, mic, speaking, mirror, big, badge, avatar
         e.preventDefault();
         setMenuAt(new DOMRect(e.clientX, e.clientY, 0, 0));
       }}
+      data-speaking={speaking ? '' : undefined}
       className={cx(
-        'group relative shrink-0 overflow-hidden rounded-xl ring-inset transition-shadow',
-        speaking ? 'ring-2 ring-ok' : 'ring-1 ring-white/[0.08]',
+        'group relative shrink-0 overflow-hidden rounded-xl',
         // no palco os vídeos flutuam sobre o mapa: sem moldura escura, só a sombra (e o verde de quem fala)
         size ? cx('pointer-events-auto shadow-[0_10px_30px_rgba(0,0,0,0.45)]', track ? 'bg-transparent' : 'bg-panel-2') : 'bg-panel-2 shadow-[0_6px_18px_rgba(0,0,0,0.35)]',
         size ? '' : big ? 'aspect-video w-full' : 'h-[104px] w-[184px]',
@@ -119,6 +119,9 @@ function Tile({ id, name, track, kind, mic, speaking, mirror, big, badge, avatar
           <div className="grid h-full w-full place-items-center bg-gradient-to-b from-panel-3 to-panel-2">{avatar ? <img src={avatar} alt="" className={cx('pixel', height >= 240 ? 'h-32' : 'h-16')} /> : <span className="text-2xl text-muted">{name.slice(0, 1).toUpperCase()}</span>}</div>
         )}
       </button>
+      {/* borda verde fina enquanto a pessoa fala (o som está saindo). Fica por cima da imagem: o anel
+          desenhado no próprio quadro ficava escondido atrás do vídeo e só aparecia sem câmera */}
+      <span aria-hidden="true" className={cx('pointer-events-none absolute inset-0 rounded-xl ring-inset transition-shadow duration-150', speaking ? 'ring-2 ring-ok' : 'ring-1 ring-white/[0.08]')} />
       <TileControls id={id} kind={kind} name={name} peer={peer} hidden={hidden} width={width} height={height} pinned={Boolean(menuAt)} menuAt={menuAt} setMenuAt={setMenuAt} />
       <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-medium text-white">
         {kind === 'screen' ? <Ico name="monitor" size={13} /> : mic === false ? <Ico name="micOff" size={13} className="text-red-400" /> : null}
@@ -838,7 +841,7 @@ function PeoplePanel() {
             </button>
             {p.id !== meId ? (
               <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                <RowAction label={t('people.wave', 'Acenar')} icon="wave" onClick={() => net.send('wave', { to: p.id })} />
+                <RowAction label={t('people.wave', 'Acenar')} icon="wave" onClick={() => net.wave(p.id)} />
                 <RowAction label={t('people.message', 'Mensagem')} icon="chat" onClick={() => useGame.setState({ panel: 'chat', chatTab: 'dm', dmWith: p.id })} />
                 <RowAction label={t('people.goto', 'Ir até')} icon="pin" onClick={() => net.gotoPlayer(p.id)} />
               </span>

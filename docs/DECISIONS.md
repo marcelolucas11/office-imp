@@ -146,3 +146,26 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
   atalhos V/B/E, setas com Shift, Esc capturado antes da janela para não fechar o editor. Duplicar não
   vale para mesas (cada uma tem assento, área e decoração próprios).
 
+## Aceno, sons e borda de fala 1.14.0 (05/12/2026)
+
+- **Pop-up de aceno em dois lugares:** com a página em primeiro plano, um cartão na própria página
+  (`office/WavePopup.tsx`, estado em `game/waves.ts`); com o app desktop em segundo plano (sem foco,
+  minimizado, escondido ou no Modo Mini), uma janela própria (`assets/wave.html`, `wave-preload.ts`):
+  sem moldura, transparente, `alwaysOnTop` no nível `pop-up-menu` (acima do Modo Mini), tipo `panel` no
+  Mac e visível em todas as mesas e sobre tela cheia. Abre com `showInactive` para não roubar o foco, no
+  meio da tela onde está o mouse, e **fecha** (não esconde) quando fica vazia, para não deixar um
+  processo parado ocupando memória. O avatar vai como PNG em data URL, conferido no processo principal.
+- **Espera de 30 s por par de pessoas** (`WAVE_COOLDOWN_MS` no shared), guardada na sala do servidor (e
+  não na conexão, para reconectar não zerar). O servidor responde `wave_sent`/`wave_wait` com o id da
+  pessoa e o cliente conta a partir daí (botão com contagem, sem relógio rodando quando não há espera).
+- **Sons por código** (`office/sounds.ts`): o `AudioContext` dos avisos é suspenso 2,5 s depois do
+  último som (não gasta processamento parado), toca na saída escolhida (`setSinkId`) e é preparado no
+  primeiro clique, porque o navegador só deixa o áudio começar depois de um gesto. O som de tela só toca
+  para quem já estava conectado na conversa (`live`) antes de começar a compartilhar.
+- **Borda de fala por cima do vídeo:** o `ring` com `inset` é uma sombra interna, que fica atrás do
+  conteúdo; com o vídeo ocupando o quadro ela sumia. Virou um elemento próprio acima da imagem. O
+  medidor do seu microfone passou a ler a faixa processada pelo filtro de voz (`processedTrack`), com
+  volta para a faixa crua se o filtro não estiver ligado, e se reconecta sozinho quando a faixa acaba.
+- Remotos continuam usando a detecção de fala do LiveKit (`isSpeaking`, medida no servidor de mídia):
+  analisar o áudio de cada pessoa no computador custaria processamento a mais em toda call.
+

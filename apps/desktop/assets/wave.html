@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Pop-up de aceno no meio da tela, por cima de tudo (app em segundo plano, minimizado ou no Modo Mini). -->
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Aceno</title>
+    <style>
+      :root {
+        --gold: #d7b870;
+        --gold-soft: #e6d2a0;
+        --ink: #0b0b0d;
+        --panel: #17171c;
+        --panel-2: #202028;
+        --panel-3: #2a2a34;
+        --line: #30303b;
+        --text: #f5f5f4;
+        --muted: #9b9ba8;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: transparent; color: var(--text); font: 13px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; overflow: hidden; }
+      #wrap { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+      .card {
+        position: relative;
+        background: linear-gradient(180deg, #1b1b22 0%, var(--panel) 100%);
+        border: 1px solid rgba(215, 184, 112, 0.45);
+        border-radius: 18px;
+        box-shadow: 0 22px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+        padding: 14px;
+        animation: pop 0.16s ease-out;
+      }
+      @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+      .top { display: flex; align-items: center; gap: 13px; padding-right: 22px; }
+      .face { position: relative; width: 72px; height: 72px; flex: none; border-radius: 13px; background: linear-gradient(180deg, var(--panel-3), var(--panel-2)); border: 1px solid rgba(255, 255, 255, 0.07); display: grid; place-items: center; overflow: hidden; }
+      .face img { height: 64px; width: auto; image-rendering: pixelated; }
+      .face .initial { font-size: 26px; color: var(--muted); }
+      .badge { position: absolute; right: 4px; bottom: 4px; width: 24px; height: 24px; border-radius: 99px; background: var(--gold); color: var(--ink); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
+      .badge svg { transform: rotate(-22deg); }
+      .text { min-width: 0; }
+      .title { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+      .title b { color: var(--gold); font-weight: 700; }
+      .sub { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+      .actions { display: flex; gap: 8px; margin-top: 13px; }
+      .btn { flex: 1; border: 0; border-radius: 10px; padding: 8px 10px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+      .btn.primary { background: var(--gold); color: #15120a; }
+      .btn.primary:hover { background: var(--gold-soft); }
+      .btn.ghost { background: transparent; color: var(--text); border: 1px solid rgba(255, 255, 255, 0.12); }
+      .btn.ghost:hover { border-color: rgba(215, 184, 112, 0.6); color: var(--gold); }
+      .x { all: unset; cursor: pointer; position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); }
+      .x:hover { background: var(--panel-3); color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <div id="wrap"></div>
+    <script>
+      const SHOW_MS = 15000;
+      const MAX = 3;
+      const wrap = document.getElementById('wrap');
+      const items = [];
+      const HAND = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>';
+      const PIN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.99-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 14.99 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+      const X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+      function el(tag, cls, html) {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (html) e.innerHTML = html;
+        return e;
+      }
+
+      // mede na hora (a janela ainda pode estar escondida, sem quadros de animação)
+      function fit() {
+        window.wave.resize(Math.ceil(wrap.getBoundingClientRect().height));
+      }
+
+      function remove(item) {
+        const i = items.indexOf(item);
+        if (i < 0) return;
+        items.splice(i, 1);
+        clearTimeout(item.timer);
+        item.node.remove();
+        if (items.length) fit();
+        else window.wave.empty();
+      }
+
+      // some sozinho depois de 15 s; com o mouse em cima, espera
+      function arm(item) {
+        clearTimeout(item.timer);
+        item.started = Date.now();
+        item.timer = setTimeout(() => remove(item), item.left);
+      }
+
+      function add(w) {
+        // a mesma pessoa de novo: troca o pop-up dela em vez de empilhar outro
+        for (const old of items.filter((x) => x.from === w.from)) remove(old);
+        while (items.length >= MAX) remove(items[0]);
+        const card = el('div', 'card');
+        card.setAttribute('role', 'alertdialog');
+        card.setAttribute('aria-label', w.title);
+        const close = el('button', 'x', X);
+        close.title = w.labels.close;
+        close.setAttribute('aria-label', w.labels.close);
+        const top = el('div', 'top');
+        const face = el('div', 'face');
+        if (w.avatar) {
+          const img = document.createElement('img');
+          img.alt = '';
+          img.src = w.avatar;
+          face.appendChild(img);
+        } else {
+          const initial = el('span', 'initial');
+          initial.textContent = (w.name || '?').slice(0, 1).toUpperCase();
+          face.appendChild(initial);
+        }
+        face.appendChild(el('span', 'badge', HAND));
+        const text = el('div', 'text');
+        const title = el('p', 'title');
+        // o nome de quem acenou em dourado (o resto da frase vem traduzido pela página)
+        if (w.name && w.title.startsWith(w.name)) {
+          const b = document.createElement('b');
+          b.textContent = w.name;
+          title.append(b, document.createTextNode(w.title.slice(w.name.length)));
+        } else title.textContent = w.title;
+        text.appendChild(title);
+        top.append(face, text);
+        const actions = el('div', 'actions');
+        const go = el('button', 'btn primary', PIN);
+        go.append(document.createTextNode(w.labels.goto));
+        const back = el('button', 'btn ghost', HAND);
+        back.append(document.createTextNode(w.labels.back));
+        actions.append(go, back);
+        card.append(close, top, actions);
+        const item = { from: w.from, node: card, timer: 0, left: SHOW_MS, started: 0 };
+        close.onclick = () => remove(item);
+        go.onclick = () => {
+          window.wave.action('goto', w.from);
+          remove(item);
+        };
+        back.onclick = () => {
+          window.wave.action('back', w.from);
+          remove(item);
+        };
+        card.addEventListener('mouseenter', () => {
+          clearTimeout(item.timer);
+          item.left = Math.max(1500, item.left - (Date.now() - item.started));
+        });
+        card.addEventListener('mouseleave', () => arm(item));
+        items.push(item);
+        wrap.appendChild(card);
+        arm(item);
+        fit();
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && items.length) remove(items[items.length - 1]);
+      });
+      window.wave.onShow(add);
+      window.wave.ready();
+    </script>
+  </body>
+</html>

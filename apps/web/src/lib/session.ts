@@ -115,5 +115,12 @@ export interface DesktopBridge {
   onUpdateState: (cb: (state: { status: string; version?: string; message?: string }) => void) => () => void;
   notify: (title: string, body: string) => void;
   changeServer: () => void;
+  /**
+   * Versões novas do app: pop-up de aceno numa janela própria, no meio da tela e por cima de tudo
+   * (para quando o app está em segundo plano, minimizado ou no Modo Mini).
+   */
+  wavePopup?: (w: { from: string; name: string; title: string; avatar: string; labels: { goto: string; back: string; close: string } }) => void;
+  /** Versões novas do app: botões do pop-up de aceno ("Ir até lá", "Acenar de volta"). */
+  onWaveAction?: (cb: (a: { kind: 'goto' | 'back'; from: string }) => void) => () => void;
 }
 export const desktop: DesktopBridge | null = (window as any).officeImp ?? null;

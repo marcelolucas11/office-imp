@@ -494,7 +494,7 @@ function MiniIcon({ target, size, setSize, max }: { target: Target; size: number
           title={t('mini.back', 'Clique para voltar ao escritório')}
           data-testid="mini-tile-me"
           style={{ ...noDrag, width: size, height: size }}
-          className={cx('relative shrink-0 overflow-hidden rounded-2xl border-2 bg-gradient-to-b from-panel-3 to-panel-2 shadow-[0_8px_22px_rgba(0,0,0,0.5)]', mic && meSpeaking ? 'border-ok' : mic ? 'border-ok/50' : 'border-white/10')}
+          className={cx('relative shrink-0 overflow-hidden rounded-2xl border-2 bg-gradient-to-b from-panel-3 to-panel-2 shadow-[0_8px_22px_rgba(0,0,0,0.5)]', mic && meSpeaking ? 'border-ok' : 'border-white/10')}
         >
           {cam && localCam ? (
             <TrackView track={localCam} mirror />

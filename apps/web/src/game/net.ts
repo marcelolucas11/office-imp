@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Client, type Room } from 'colyseus.js';
-import { DIRS, applyDeskLooks, deskLooksKey, type AvView, type ChatMessage, type DeskInfo, type DeskItem, type MapObject, type OfficeMap, type PlayerState, type TrackedStatus } from '@office-imp/shared';
+import { DIRS, WAVE_COOLDOWN_MS, applyDeskLooks, deskLooksKey, type AvView, type ChatMessage, type DeskInfo, type DeskItem, type MapObject, type OfficeMap, type PlayerState, type TrackedStatus } from '@office-imp/shared';
 import { api, ApiError, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { desktop, toast } from '../lib/session';
 import { bus } from './bus';
 import { resetGame, useGame } from './store';
 import { telemetry } from '../lib/telemetry';
+import { markWaveSent, receiveWave, sendWave } from './waves';
 
 const NOTICES: Record<string, (d: any) => string> = {
   area_full: () => t('notice.areaFull', 'Esta sala está cheia.'),
@@ -14,6 +15,7 @@ const NOTICES: Record<string, (d: any) => string> = {
   teleport_blocked: () => t('notice.teleportBlocked', 'Não foi possível ir até lá.'),
   wave_dnd: (d) => t('notice.waveDnd', '{{name}} está em "Não incomodar".', { name: d.name }),
   wave_sent: (d) => t('notice.waveSent', 'Você acenou para {{name}}.', { name: d.name }),
+  wave_wait: (d) => t('wave.wait', 'Espere {{n}} s para acenar de novo para {{name}}.', { n: d.seconds, name: d.name }),
   door_blocked: () => t('notice.doorBlocked', 'Tem alguém na porta. Espere a pessoa passar para fechar.'),
   door_closed: () => t('notice.doorClosed', 'A porta está fechada. Aperte X perto dela para abrir.'),
   desk_taken: () => t('notice.deskTaken', 'Esta mesa já tem dono.'),
@@ -224,8 +226,11 @@ class OfficeNet {
   private bind(room: Room) {
     const set = useGame.setState;
     const get = useGame.getState;
+    /** A entrada terminou (chegou o "init"): só então existe uma sessão para retomar se cair. */
+    let established = false;
 
     room.onMessage('init', (d) => {
+      established = true;
       this.posBuf.clear();
       const resumed = Boolean(d.resumed);
       const players: Record<string, PlayerState> = {};
@@ -306,6 +311,7 @@ class OfficeNet {
       const visible = g.panel === 'chat';
       set({ chat: [...g.chat.slice(-300), m], unread: visible || m.fromId === g.meId ? g.unread : g.unread + 1 });
       const me = g.players[g.meId];
+      if (m.fromId !== g.meId && me?.status !== 'DND') bus.emit('sound', 'msg');
       if (m.fromId !== g.meId && m.scope === 'dm' && me?.status !== 'DND') {
         if (!visible) toast(`${m.fromName}: ${m.text.slice(0, 80)}`, 'info', { label: t('chat.reply', 'Responder'), run: () => useGame.setState({ panel: 'chat', chatTab: 'dm', dmWith: m.fromId, unread: 0 }) });
         if (document.hidden) notify(m.fromName, m.text);
@@ -323,14 +329,16 @@ class OfficeNet {
       const me = get().players[get().meId];
       if (me?.status === 'DND') return;
       bus.emit('sound', 'wave');
-      toast(t('wave.got', '👋 {{name}} acenou para você.', { name: d.name }), 'info', { label: t('wave.goto', 'Ir até lá'), run: () => this.gotoPlayer(d.from) }, 9000);
-      if (document.hidden) notify(t('wave.title', 'Aceno'), t('wave.got', '👋 {{name}} acenou para você.', { name: d.name }));
+      receiveWave(String(d.from), String(d.name ?? ''), notify);
     });
     room.onMessage('av:muted', (d) => bus.emit('av:muted', d));
     room.onMessage('lead', (d) => {
       toast(t('lead.ask', '{{name}} pediu para você segui-lo(a).', { name: d.name }), 'info', { label: t('lead.follow', 'Seguir'), run: () => useGame.setState({ following: d.from }) }, 10000);
     });
     room.onMessage('notice', (d) => {
+      // espera de 30 s entre acenos para a mesma pessoa: conta a partir do que o servidor diz
+      if (d.code === 'wave_sent' && d.to) markWaveSent(String(d.to), Date.now());
+      if (d.code === 'wave_wait' && d.to && Number.isFinite(d.seconds)) markWaveSent(String(d.to), Date.now() - (WAVE_COOLDOWN_MS - d.seconds * 1000));
       const f = NOTICES[d.code];
       if (f) toast(f(d), d.code.endsWith('_sent') ? 'ok' : 'info');
     });
@@ -341,7 +349,7 @@ class OfficeNet {
       set({ recordings });
       const me = get().players[get().meId];
       if (me?.areaId === d.areaId) {
-        bus.emit('sound', 'rec');
+        bus.emit('sound', d.active ? 'rec' : 'recStop');
         toast(d.active ? t('rec.started', '🔴 O áudio desta sala está sendo gravado para as notas de reunião.') : t('rec.stopped', 'A gravação terminou. As notas serão enviadas à administração.'), 'info', undefined, 7000);
       }
     });
@@ -383,8 +391,10 @@ class OfficeNet {
       if (this.room !== room) return;
       this.stopPing();
       this.room = null;
-      // queda sem aviso: tenta voltar para a mesma sessão, sem desmontar o escritório nem sair da call
-      if (this.wanted && !this.paused && code !== 4000 && room.reconnectionToken) {
+      // queda sem aviso: tenta voltar para a mesma sessão, sem desmontar o escritório nem sair da call.
+      // Se caiu antes de terminar de entrar (computador lento, servidor reiniciando), não há sessão
+      // para retomar: entra de novo direto, em vez de gastar ~30 s tentando retomar.
+      if (established && this.wanted && !this.paused && code !== 4000 && room.reconnectionToken) {
         this.resuming = { token: room.reconnectionToken, dropAt: Date.now() };
         useGame.setState({ link: 'weak' });
         void this.resumeLink();
@@ -435,6 +445,8 @@ class OfficeNet {
         return;
       } catch (e) {
         lastError = errMsg(e);
+        // o servidor não guarda mais esta sessão (reiniciou ou já desistiu): entra de novo na hora
+        if (/invalid or expired|inválid|expirad/i.test(lastError)) break;
       }
     }
     if (this.resuming !== r) return;
@@ -497,6 +509,11 @@ class OfficeNet {
     if (status === 'AWAY') this.send('away', { away: true });
     else this.send('status', { status });
     desktop?.setStatus(status);
+  }
+
+  /** Acena para alguém (no máximo um aceno a cada 30 s para a mesma pessoa). */
+  wave(to: string) {
+    sendWave((type, data) => this.send(type, data), to);
   }
 
   gotoPlayer(id: string) {

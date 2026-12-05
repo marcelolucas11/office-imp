@@ -14,6 +14,13 @@ declare const __MAC_SIGNED__: boolean;
 declare const __SERVER_URL__: string;
 
 type Status = 'AVAILABLE' | 'BUSY' | 'DND' | 'AWAY';
+interface WavePayload {
+  from: string;
+  name: string;
+  title: string;
+  avatar: string;
+  labels: { goto: string; back: string; close: string };
+}
 interface UpdateState {
   status: string;
   version?: string;
@@ -50,6 +57,12 @@ let autoMiniPaused = false;
 let miniDragStart: { cursor: Electron.Point; bounds: Electron.Rectangle } | null = null;
 let miniSaveTimer: NodeJS.Timeout | undefined;
 const MINI_FRAME = 'oi-mini';
+/** Pop-up de aceno (janela própria, no meio da tela e por cima de tudo). */
+let waveWin: BrowserWindow | null = null;
+let waveReady = false;
+/** Esperando a página do pop-up medir a altura para aparecer já no lugar certo. */
+let wavePending: NodeJS.Timeout | undefined;
+const waveQueue: WavePayload[] = [];
 const cfg: { serverUrl: string; autoMini: boolean; miniCorner: { right: number; bottom: number } | null } = { serverUrl: DEFAULT_URL, autoMini: true, miniCorner: null };
 
 // ---------- configuração local (endereço do servidor) ----------
@@ -143,6 +156,7 @@ function createWindow() {
       else if (mini) setMini(false, false);
       inOffice = null;
       pageMiniWindow = false;
+      hideWave();
       buildMenu();
     }
   });
@@ -164,6 +178,7 @@ function createWindow() {
   });
   win.on('closed', () => {
     win = null;
+    closeWaveWindow();
   });
   // janela escondida ou minimizada (Modo Mini, bandeja): a página para de desenhar o mapa. Com
   // backgroundThrottling desligado (para a call continuar), o Chromium não faz isso sozinho e o mapa
@@ -709,6 +724,149 @@ function setupTray() {
   });
 }
 
+// ---------- pop-up de aceno ----------
+// Com o app em segundo plano (outra janela na frente, minimizado ou no Modo Mini) o aceno aparece
+// numa janela própria, no meio da tela onde está o mouse e por cima de tudo, sem roubar o foco de
+// quem está digitando em outro app. Em "Não incomodar" nada aparece. O som toca pela página.
+const WAVE_W = 380;
+
+const clip = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+
+function sanitizeWave(w: unknown): WavePayload | null {
+  if (!w || typeof w !== 'object') return null;
+  const o = w as Record<string, unknown>;
+  const from = clip(o.from, 64);
+  if (!/^[\w-]+$/.test(from)) return null;
+  const labels = (o.labels ?? {}) as Record<string, unknown>;
+  const avatar = typeof o.avatar === 'string' && o.avatar.length < 300_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(o.avatar) ? o.avatar : '';
+  return {
+    from,
+    name: clip(o.name, 80),
+    title: clip(o.title, 160),
+    avatar,
+    labels: { goto: clip(labels.goto, 40) || 'Ir até lá', back: clip(labels.back, 40) || 'Acenar de volta', close: clip(labels.close, 40) || 'Fechar' },
+  };
+}
+
+function createWaveWindow() {
+  waveReady = false;
+  const w = new BrowserWindow({
+    width: WAVE_W,
+    height: 180,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    title: `${branding.productName} — Aceno`,
+    ...(isMac ? { type: 'panel' as const } : {}),
+    webPreferences: { preload: path.join(__dirname, 'wave-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  waveWin = w;
+  // acima do Modo Mini e de apps em tela cheia, em todas as mesas (Spaces)
+  w.setAlwaysOnTop(true, 'pop-up-menu');
+  showOnAllSpaces(w, true);
+  w.on('closed', () => {
+    if (waveWin !== w) return;
+    waveWin = null;
+    waveReady = false;
+  });
+  void w.loadFile(path.join(__dirname, '../assets/wave.html'));
+}
+
+/** Fecha a janela do pop-up (um aceno que chegar logo depois abre uma nova). */
+function closeWaveWindow() {
+  clearTimeout(wavePending);
+  wavePending = undefined;
+  const w = waveWin;
+  waveWin = null;
+  waveReady = false;
+  if (w && !w.isDestroyed()) w.close();
+}
+
+/** Centraliza o pop-up na tela onde está o mouse (é para onde a pessoa está olhando). */
+function placeWave(height?: number) {
+  if (!waveWin || waveWin.isDestroyed()) return;
+  const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const h = Math.max(80, Math.min(Math.round(height ?? waveWin.getSize()[1]), a.height - 40));
+  waveWin.setBounds({ x: Math.round(a.x + (a.width - WAVE_W) / 2), y: Math.round(a.y + (a.height - h) / 2), width: WAVE_W, height: h });
+}
+
+function showWave(w: WavePayload) {
+  if (status === 'DND') return;
+  if (!waveWin || waveWin.isDestroyed()) createWaveWindow();
+  if (!waveWin) return;
+  if (!waveReady) {
+    waveQueue.push(w);
+    return;
+  }
+  waveWin.webContents.send('wave:show', w);
+  if (waveWin.isVisible()) {
+    waveWin.moveTop();
+    return;
+  }
+  // aparece quando a página disser a altura (sem pular de lugar); se demorar, aparece assim mesmo
+  clearTimeout(wavePending);
+  wavePending = setTimeout(() => revealWave(), 300);
+}
+
+function revealWave(height?: number) {
+  clearTimeout(wavePending);
+  wavePending = undefined;
+  if (!waveWin || waveWin.isDestroyed()) return;
+  placeWave(height);
+  waveWin.showInactive();
+  waveWin.moveTop();
+}
+
+function hideWave() {
+  waveQueue.length = 0;
+  closeWaveWindow();
+}
+
+function setupWave() {
+  ipcMain.on('wave-popup', (e, w: unknown) => {
+    if (!fromApp(e) || e.sender !== win?.webContents) return;
+    const payload = sanitizeWave(w);
+    if (payload) showWave(payload);
+  });
+  ipcMain.on('wave:action', (e, action: string, arg?: unknown) => {
+    if (!waveWin || waveWin.isDestroyed() || e.sender !== waveWin.webContents) return;
+    switch (action) {
+      case 'ready':
+        waveReady = true;
+        for (const w of waveQueue.splice(0)) showWave(w);
+        break;
+      case 'resize': {
+        const h = Math.round(Number(arg));
+        if (!Number.isFinite(h) || h < 60 || h > 900) return;
+        if (wavePending) revealWave(h);
+        else placeWave(h);
+        break;
+      }
+      case 'empty':
+        // sem acenos na tela: fecha a janela (não fica um processo parado ocupando memória)
+        closeWaveWindow();
+        break;
+      case 'goto':
+        // "Ir até lá": abre o escritório (sai do Modo Mini) e o boneco vai até a pessoa
+        showWindow();
+        win?.webContents.send('wave-action', { kind: 'goto', from: clip(arg, 64) });
+        break;
+      case 'back':
+        win?.webContents.send('wave-action', { kind: 'back', from: clip(arg, 64) });
+        break;
+    }
+  });
+}
+
 // ---------- atualizações ----------
 // Windows (e Mac com assinatura da Apple): electron-updater pelo GitHub Releases.
 // Mac sem assinatura: o Squirrel.Mac recusa apps ad-hoc, então usamos o MacUpdater (src/mac-updater.ts),
@@ -900,8 +1058,10 @@ function setupIpc() {
   ipcMain.on('set-status', (e, s: Status) => {
     if (!fromApp(e) || !(s in STATUS_LABEL)) return;
     status = s;
-    if (s === 'DND') suspendMini();
-    else resumeMini();
+    if (s === 'DND') {
+      suspendMini();
+      hideWave();
+    } else resumeMini();
     buildMenu();
   });
   ipcMain.on('set-mini', (e, on: boolean) => fromApp(e) && setMini(Boolean(on), false));
@@ -956,6 +1116,7 @@ if (!app.requestSingleInstanceLock()) {
     loadConfig();
     setupPermissions();
     setupIpc();
+    setupWave();
     setupPower();
     setupUpdater();
     setupTray();
