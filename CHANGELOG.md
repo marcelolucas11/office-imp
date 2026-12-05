@@ -37,6 +37,10 @@ As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instalador
   palco. No seu próprio vídeo ele mede o som **depois do filtro de voz**, então acende quando o som está
   saindo de fato para a call (barulho que o filtro corta não acende). No Modo Mini, o seu quadro fica
   verde só enquanto você fala (antes ficava meio verde o tempo todo com o microfone ligado).
+- **Entrar no escritório não trava mais ~30 s quando a primeira tentativa falha.** Num computador lento
+  (ou com o servidor reiniciando), a conexão às vezes caía antes de terminar de entrar e o app ficava
+  tentando "voltar" para uma sessão que nunca existiu, até desistir e entrar de novo. Agora ele entra de
+  novo na hora; e, quando o servidor avisa que a sessão antiga não existe mais, para de insistir.
 
 ### Antes de atualizar
 

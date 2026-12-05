@@ -226,8 +226,11 @@ class OfficeNet {
   private bind(room: Room) {
     const set = useGame.setState;
     const get = useGame.getState;
+    /** A entrada terminou (chegou o "init"): só então existe uma sessão para retomar se cair. */
+    let established = false;
 
     room.onMessage('init', (d) => {
+      established = true;
       this.posBuf.clear();
       const resumed = Boolean(d.resumed);
       const players: Record<string, PlayerState> = {};
@@ -388,8 +391,10 @@ class OfficeNet {
       if (this.room !== room) return;
       this.stopPing();
       this.room = null;
-      // queda sem aviso: tenta voltar para a mesma sessão, sem desmontar o escritório nem sair da call
-      if (this.wanted && !this.paused && code !== 4000 && room.reconnectionToken) {
+      // queda sem aviso: tenta voltar para a mesma sessão, sem desmontar o escritório nem sair da call.
+      // Se caiu antes de terminar de entrar (computador lento, servidor reiniciando), não há sessão
+      // para retomar: entra de novo direto, em vez de gastar ~30 s tentando retomar.
+      if (established && this.wanted && !this.paused && code !== 4000 && room.reconnectionToken) {
         this.resuming = { token: room.reconnectionToken, dropAt: Date.now() };
         useGame.setState({ link: 'weak' });
         void this.resumeLink();
@@ -440,6 +445,8 @@ class OfficeNet {
         return;
       } catch (e) {
         lastError = errMsg(e);
+        // o servidor não guarda mais esta sessão (reiniciou ou já desistiu): entra de novo na hora
+        if (/invalid or expired|inválid|expirad/i.test(lastError)) break;
       }
     }
     if (this.resuming !== r) return;
