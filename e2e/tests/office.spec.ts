@@ -37,6 +37,14 @@ test.beforeAll(async ({ browser }) => {
       if (m.type() === 'warning' || m.type() === 'error') console.log(`[${name}] ${m.type()}: ${m.text().slice(0, 400)}`);
     });
     page.on('pageerror', (e) => console.log(`[${name}] pageerror: ${String(e).slice(0, 400)}`));
+    // DIAGNÓSTICO TEMPORÁRIO
+    page.on('websocket', (ws) => {
+      const t0 = Date.now();
+      console.log(`[${name}] ws aberto ${ws.url().slice(0, 80)}`);
+      ws.on('close', () => console.log(`[${name}] ws fechado depois de ${Date.now() - t0} ms`));
+      ws.on('socketerror', (e) => console.log(`[${name}] ws erro ${e}`));
+    });
+    if (name === 'conv') page.on('console', (m) => m.type() !== 'warning' && m.type() !== 'error' && console.log(`[conv] ${m.type()}: ${m.text().slice(0, 300)}`));
   }
 });
 
