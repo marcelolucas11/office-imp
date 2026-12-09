@@ -95,6 +95,8 @@ export interface DesktopBridge {
   /** Versões novas do app: o Modo Mini abre numa janela flutuante transparente. */
   miniWindow?: boolean;
   setOffice?: (name: string | null) => void;
+  /** Versões novas do app: Painel do ADM ou configuração aberta (o Modo Mini automático não entra). */
+  setBusy?: (busy: boolean) => void;
   setMiniSize?: (width: number, height: number, anchor?: MiniAnchor) => void;
   /** Versões novas do app: fecha o Modo Mini sem trazer a janela principal para a frente. */
   closeMini?: () => void;

@@ -205,14 +205,18 @@ export function CloseGlyph({ size = 16 }: { size?: number }) {
   );
 }
 
-export function Modal({ title, onClose, children, wide, footer, bodyClass, testid }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean | 'full' | 'lg'; footer?: ReactNode; bodyClass?: string; testid?: string }) {
+/**
+ * `keepOnBackdrop`: clicar fora da caixa não fecha (formulários, para não perder o que foi preenchido;
+ * fecha só pelo X, Cancelar ou Esc).
+ */
+export function Modal({ title, onClose, children, wide, footer, bodyClass, testid, keepOnBackdrop }: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean | 'full' | 'lg'; footer?: ReactNode; bodyClass?: string; testid?: string; keepOnBackdrop?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/65 p-4" onMouseDown={(e) => !keepOnBackdrop && e.target === e.currentTarget && onClose?.()}>
       <div
         role="dialog"
         aria-label={title}

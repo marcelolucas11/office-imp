@@ -31,14 +31,19 @@ const AdminPanel = lazy(() => import('../admin/AdminPage').then((m) => ({ defaul
  * Painel do ADM dentro do escritório: cobre o mapa, mas deixa a fileira de vídeos (em cima) e a
  * barra de microfone/câmera/tela (embaixo) à vista. A conexão e as chamadas seguem normalmente.
  */
+/** Telas de configuração em que clicar fora não pode mandar para o Modo Mini automático. */
+const BUSY_MODALS = new Set(['settings', 'mapmaker', 'avatar', 'customStatus', 'myDesk']);
+
 function AdminOverlay() {
   const section = useGame((s) => s.admin);
   const hidden = useGame((s) => s.mini && !s.miniExt);
   const canOpen = useSession((s) => isAdminRole(s.me?.role));
-  if (!section || hidden || !canOpen) return null;
+  if (!section || !canOpen) return null;
   const close = () => useGame.setState({ admin: null });
+  // no Modo Mini o painel só fica escondido (não desmonta): o que estava sendo preenchido (ex.: login
+  // de funcionário pela metade) continua lá ao voltar
   return (
-    <div className="absolute inset-x-3 bottom-24 top-32 z-[25]" onKeyDown={(e) => e.key === 'Escape' && !useGame.getState().modal && close()}>
+    <div className={`absolute inset-x-3 bottom-24 top-32 z-[25]${hidden ? ' hidden' : ''}`} aria-hidden={hidden || undefined} onKeyDown={(e) => e.key === 'Escape' && !useGame.getState().modal && close()}>
       <Suspense
         fallback={
           <div className="grid h-full place-items-center rounded-2xl border border-line bg-ink">
@@ -335,6 +340,22 @@ export default function OfficePage() {
   useEffect(() => {
     desktop?.setOffice?.(officeName);
   }, [officeName]);
+  // app desktop: com o Painel do ADM ou uma tela de configuração aberta, clicar fora da janela não
+  // joga o escritório no Modo Mini (a pessoa está no meio de uma configuração)
+  useEffect(() => {
+    if (!desktop?.setBusy) return;
+    const busyOf = (g: ReturnType<typeof useGame.getState>) => Boolean(g.admin) || BUSY_MODALS.has(g.modal?.kind ?? '');
+    let last = busyOf(useGame.getState());
+    desktop.setBusy(last);
+    const off = useGame.subscribe((g) => {
+      const b = busyOf(g);
+      if (b !== last) desktop?.setBusy?.((last = b));
+    });
+    return () => {
+      off();
+      desktop?.setBusy?.(false);
+    };
+  }, []);
   useEffect(() => {
     const offLeave = desktop?.onLeaveOffice?.(() => nav('/'));
     // tampa fechada / suspensão: o avatar sai do escritório na hora e volta quando o computador acordar

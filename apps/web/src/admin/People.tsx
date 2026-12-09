@@ -60,6 +60,7 @@ function UserForm({ user, onClose, onSaved }: { user: UserRow | null; onClose: (
     <Modal
       title={user ? t('users.edit', 'Editar {{name}}', { name: user.displayName }) : t('users.new', 'Nova pessoa')}
       onClose={onClose}
+      keepOnBackdrop
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
