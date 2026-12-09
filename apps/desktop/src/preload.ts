@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('officeImp', {
   /** O Modo Mini abre como janela flutuante transparente (só as câmeras). */
   miniWindow: true,
   setOffice: (name: string | null) => ipcRenderer.send('set-office', name),
+  /** Painel do ADM ou tela de configuração aberta: o Modo Mini automático fica desligado. */
+  setBusy: (busy: boolean) => ipcRenderer.send('set-busy', busy),
   /** `anchor`: canto que fica parado durante o redimensionamento pelas bordas ('tl', 'tr', 'bl' ou 'br'). */
   setMiniSize: (width: number, height: number, anchor?: string) => ipcRenderer.send('mini-size', width, height, anchor),
   /** Fecha o Modo Mini sem trazer a janela principal para a frente (ela fica minimizada). */

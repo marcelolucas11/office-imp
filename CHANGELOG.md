@@ -3,6 +3,20 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.14.1 — 09/12/2026 — Painel do ADM não vai mais para o Modo Mini nem perde o que estava sendo preenchido
+
+- **Configurando, o escritório não entra no Modo Mini sozinho.** No app do Mac e do Windows, com o
+  **Painel do ADM** aberto (ou as Configurações, o Mapmaker, o editor do boneco, a sua mesa ou o status
+  personalizado), clicar fora da janela ou ir para outro programa não joga mais o escritório no Modo Mini
+  automático. Ao fechar o painel, o Modo Mini automático volta a funcionar normalmente.
+- **Se for para o Modo Mini (pelo atalho ou pelo menu), nada se perde.** O painel só fica escondido
+  enquanto o Modo Mini está aberto e volta exatamente onde estava: seção, formulário aberto e tudo o que
+  já tinha sido digitado (ex.: um login de funcionário pela metade).
+- **Clicar fora da caixa não fecha formulário.** "Nova pessoa" / "Editar pessoa" e "Criar escritório"
+  fecham só pelo **X**, **Cancelar** ou **Esc**; um clique sem querer no fundo escuro não apaga mais nada.
+- Requer o app desktop atualizado para a parte do Modo Mini automático; a parte de não perder o que foi
+  digitado já vale assim que o servidor for atualizado.
+
 ## 1.14.0 — 05/12/2026 — Aceno com pop-up no meio da tela, sons de aviso e borda verde em quem fala
 
 ![Pop-up de aceno no meio da tela](docs/aceno-1.14/popup-no-escritorio.png)

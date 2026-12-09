@@ -54,6 +54,8 @@ let miniSuspended = false;
 let miniQuietClose = false;
 /** Depois do "Fechar", o Modo Mini automático espera a pessoa voltar para a janela principal. */
 let autoMiniPaused = false;
+/** A página está com o Painel do ADM ou uma tela de configuração aberta: o Modo Mini automático não entra. */
+let pageBusy = false;
 let miniDragStart: { cursor: Electron.Point; bounds: Electron.Rectangle } | null = null;
 let miniSaveTimer: NodeJS.Timeout | undefined;
 const MINI_FRAME = 'oi-mini';
@@ -156,6 +158,7 @@ function createWindow() {
       else if (mini) setMini(false, false);
       inOffice = null;
       pageMiniWindow = false;
+      pageBusy = false;
       hideWave();
       buildMenu();
     }
@@ -562,7 +565,7 @@ function setAutoMini(on: boolean) {
 
 /** Dá para entrar no Modo Mini automático agora? */
 function autoMiniReady() {
-  return Boolean(win && !mini && cfg.autoMini && inOffice && pageMiniWindow && !win.isFullScreen() && status !== 'DND' && !autoMiniPaused);
+  return Boolean(win && !mini && cfg.autoMini && inOffice && pageMiniWindow && !win.isFullScreen() && status !== 'DND' && !autoMiniPaused && !pageBusy);
 }
 
 function scheduleAutoMini() {
@@ -1065,6 +1068,12 @@ function setupIpc() {
     buildMenu();
   });
   ipcMain.on('set-mini', (e, on: boolean) => fromApp(e) && setMini(Boolean(on), false));
+  // Painel do ADM / configurações abertos: clicar fora ou minimizar não joga a janela no Modo Mini
+  ipcMain.on('set-busy', (e, busy: unknown) => {
+    if (!fromApp(e) || e.sender !== win?.webContents) return;
+    pageBusy = Boolean(busy);
+    if (pageBusy) clearTimeout(autoMiniTimer);
+  });
   // a página informa em que escritório está (null = saiu); só o cliente novo manda isto
   ipcMain.on('set-office', (e, name: unknown) => {
     if (!fromApp(e) || e.sender !== win?.webContents) return;

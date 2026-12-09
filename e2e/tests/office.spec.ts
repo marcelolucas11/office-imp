@@ -575,6 +575,36 @@ test('Painel do ADM dentro do escritório: abre por cima do mapa sem desconectar
   expect(await owner.evaluate(() => (window as any).__adminMark)).toBe(1);
 });
 
+test('Painel do ADM: o Modo Mini e clicar fora não apagam o login de funcionário pela metade', async () => {
+  await owner.goto(`/o/${slug}`);
+  await online(owner);
+  await owner.getByRole('button', { name: 'Mais opções' }).click();
+  await owner.getByTestId('open-admin').click();
+  const panel = owner.getByTestId('admin-embedded');
+  await panel.getByRole('button', { name: /Pessoas/ }).click();
+  await panel.getByTestId('new-user').click();
+  const dialog = owner.getByRole('dialog', { name: 'Nova pessoa' });
+  await dialog.locator('input[name=displayName]').fill('Carla Teste');
+  await dialog.locator('input[name=username]').fill('carla.teste');
+  // clicar fora da caixa (no fundo escuro) não fecha o formulário
+  await owner.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
+  // entra e sai do Modo Mini: o painel só fica escondido, o que foi digitado continua lá
+  // (Modo Mini dentro da própria página, como quando a janela flutuante não abre)
+  await owner.evaluate(() => (window as any).__oi.game.setState({ mini: true }));
+  await owner.waitForTimeout(800);
+  await owner.evaluate(() => (window as any).__oi.game.setState({ miniExt: false }));
+  await expect(panel).toBeHidden();
+  await expect(panel).toBeAttached();
+  await owner.evaluate(() => (window as any).__oi.game.setState({ mini: false }));
+  await expect(panel).toBeVisible();
+  await expect(dialog.locator('input[name=displayName]')).toHaveValue('Carla Teste');
+  await expect(dialog.locator('input[name=username]')).toHaveValue('carla.teste');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toBeHidden();
+  await panel.getByTestId('admin-close').click();
+});
+
 test('queda rápida de conexão: volta sozinho sem sair do escritório nem da call, e o painel registra', async () => {
   await owner.goto(`/o/${slug}`);
   await online(owner);

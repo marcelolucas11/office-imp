@@ -72,6 +72,7 @@ function Wizard({ onClose, onCreated }: { onClose: () => void; onCreated: (slug:
       title={t('wiz.title', 'Criar escritório')}
       wide
       onClose={onClose}
+      keepOnBackdrop
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
