@@ -11,6 +11,10 @@ import { toast } from '../lib/session';
 import { serverNow, telemetry } from '../lib/telemetry';
 import { AudioNotStarted, MicMeter, NoiseReducer, type MicFilter } from './micAudio';
 import { SLOW_CONNECT_MS, rtcMonitor } from './rtcMonitor';
+import { screenProfile, type ScreenFor, type ScreenRes } from './screenProfile';
+
+export { screenProfile };
+export type { ScreenFor, ScreenRes };
 
 export interface PeerMedia {
   id: string;
@@ -65,34 +69,9 @@ interface Prefs {
   screenFor: ScreenFor;
 }
 
-export type ScreenRes = '1080' | '1440';
-export type ScreenFor = 'text' | 'motion';
+/** Quanto tempo a call segue aberta enquanto a conexão do escritório volta (veja holdCall). */
+const CALL_HOLD_MS = 30_000;
 
-/**
- * Como a tela é enviada, para ela chegar sempre nítida:
- *  - VP9 com camadas só de tempo (L1T3) e sem simulcast: existe uma única resolução, a cheia. Antes ia
- *    junto uma cópia com metade da resolução (540p), e quem estava com a internet apertada (ou via a tela
- *    pequena) recebia essa cópia — era isso que deixava a tela pixelada. Agora, quando falta internet, o
- *    servidor manda menos quadros por segundo da mesma imagem, sem baixar a resolução;
- *  - 'maintain-resolution' no modo nitidez: o navegador também nunca reduz a resolução para economizar,
- *    só os quadros por segundo; o VP9 tem modo próprio para conteúdo de tela (texto e bordas finas);
- *  - prioridade alta: na disputa pela internet de quem compartilha, a tela vem antes da câmera;
- *  - captura limitada por largura e altura máximas: mantém a proporção da tela (sem esticar).
- */
-export function screenProfile(res: ScreenRes, mode: ScreenFor) {
-  const [width, height] = res === '1440' ? [2560, 1440] : [1920, 1080];
-  const fps = 30;
-  // teto, não consumo: com a tela parada o VP9 usa uma fração disso
-  const maxBitrate = res === '1440' ? (mode === 'text' ? 10_000_000 : 14_000_000) : mode === 'text' ? 6_000_000 : 8_000_000;
-  return {
-    width,
-    height,
-    fps,
-    contentHint: (mode === 'text' ? 'text' : 'motion') as 'text' | 'motion',
-    degradation: (mode === 'text' ? 'maintain-resolution' : 'balanced') as RTCDegradationPreference,
-    encoding: { maxBitrate, maxFramerate: fps, priority: 'high' as RTCPriorityType },
-  };
-}
 
 interface AvState extends Prefs {
   conn: 'off' | 'connecting' | 'on' | 'error';
@@ -274,10 +253,7 @@ class AvManager {
         this.view = v;
         this.queue();
       }),
-      bus.on('net:down', () => {
-        this.view = NO_VIEW;
-        this.queue();
-      }),
+      bus.on('net:down', () => this.holdCall()),
       bus.on('av:muted', (d: { kind: 'mic' | 'cam' | 'screen'; name: string }) => void this.onRemoteMute(d)),
       useGame.subscribe((s, prev) => {
         const me = s.players[s.meId];
@@ -333,9 +309,43 @@ class AvManager {
     }, 250);
   }
 
+  /** Até quando a call segue aberta enquanto o escritório reconecta (0 = não está segurando). */
+  private holdUntil = 0;
+  private holdTimer: number | null = null;
+
+  /**
+   * Voz primeiro: a conexão do escritório caiu e o app está entrando de novo. A voz e o vídeo não
+   * passam por ela (vão direto ao servidor de mídia), então a call continua por até 30 s. Se o
+   * escritório voltar com você na mesma sala (o servidor devolve você para onde estava), ninguém
+   * percebe nada; se não voltar a tempo, aí sim sai da call. Suspensão e "Sair" não seguram nada.
+   */
+  private holdCall() {
+    const drop = () => {
+      this.holdUntil = 0;
+      this.view = NO_VIEW;
+      this.queue();
+    };
+    if (!this.main) return drop();
+    this.holdUntil = Date.now() + CALL_HOLD_MS;
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = window.setTimeout(() => {
+      this.holdTimer = null;
+      if (this.holdUntil && useGame.getState().phase !== 'online') drop();
+      else this.holdUntil = 0;
+    }, CALL_HOLD_MS);
+    // a queda veio de uma suspensão ou da saída (e não de uma reconexão): solta a call já
+    window.setTimeout(() => {
+      const ph = useGame.getState().phase;
+      if (this.holdUntil && ph !== 'reconnecting' && ph !== 'online') drop();
+    }, 0);
+  }
+
   private async reconcile() {
     const g = useGame.getState();
     const office = g.office;
+    if (g.phase === 'online') this.holdUntil = 0;
+    // escritório reconectando: a call fica como está (veja holdCall)
+    if (this.holdUntil > Date.now() && this.active && office && this.main && g.phase === 'reconnecting') return;
     if (!this.active || !office || g.phase !== 'online') {
       await this.leaveAux();
       await this.leaveMain();
@@ -381,7 +391,10 @@ class AvManager {
             this.failing = { since: serverNow(), attempts: 1 };
             telemetry.event('rtc_connect_fail', { reason: errMsg(e).slice(0, 200), detail: { room: want === 'open' ? 'open' : 'private', online: navigator.onLine } });
           } else this.failing.attempts++;
-          this.scheduleRetry();
+          // Entrou ou saiu de uma área privada e o servidor ainda não recebeu a posição nova (o
+          // escritório fica a ~250 ms): não é falha de rede, tenta de novo logo em vez de esperar 4 s.
+          const areaRace = /área privada|not_in_area/i.test(errMsg(e));
+          this.scheduleRetry(areaRace && this.failing.attempts <= 6 ? 500 : 4000);
         }
       }
     }
@@ -397,12 +410,12 @@ class AvManager {
     this.refresh();
   }
 
-  private scheduleRetry() {
+  private scheduleRetry(delayMs = 4000) {
     if (this.retry || !this.active) return;
     this.retry = window.setTimeout(() => {
       this.retry = null;
       this.queue();
-    }, 4000);
+    }, delayMs);
   }
 
   private newRoom(): Room {
@@ -416,7 +429,10 @@ class AvManager {
       videoCaptureDefaults: { deviceId: st.camId || undefined, resolution: camResolution(st.hd) },
       // H.264: o Mac (e a maioria dos PCs com Windows) codifica e decodifica no chip de vídeo, sem
       // gastar processador. O VP8 (padrão) era todo feito pelo processador, quadro a quadro.
-      publishDefaults: { videoCodec: 'h264' },
+      // Voz primeiro: o microfone sai com prioridade alta (a tela com média e a câmera com baixa), com
+      // redundância (RED: cada pacote de voz leva junto uma cópia do anterior, então perder um pacote
+      // não picota) e DTX (no silêncio quase não manda nada, sobrando banda para o resto).
+      publishDefaults: { videoCodec: 'h264', audioPreset: { maxBitrate: 32_000, priority: 'high' }, red: true, dtx: true },
       ...(st.outId ? { audioOutput: { deviceId: st.outId } } : {}),
     });
   }
@@ -738,7 +754,7 @@ class AvManager {
         on,
         // limites "max" (e não "ideal"): o navegador reduz mantendo a proporção da tela, sem esticar
         { audio: true, contentHint: sp.contentHint, video: { width: { max: sp.width }, height: { max: sp.height }, frameRate: { max: sp.fps } } as MediaTrackConstraints as { displaySurface?: 'monitor' } },
-        { videoCodec: 'vp9', scalabilityMode: 'L1T3', simulcast: false, screenShareEncoding: sp.encoding, degradationPreference: sp.degradation },
+        { videoCodec: 'vp9', scalabilityMode: sp.scalabilityMode, simulcast: false, screenShareEncoding: sp.encoding, degradationPreference: sp.degradation },
       );
     } catch (e) {
       // cancelar a escolha da tela não é erro

@@ -8,7 +8,7 @@ de cada pessoa. Tudo aparece em **Painel do ADM → Conexão e quedas** e fica g
 1. **Uma piscada na internet derrubava a call inteira.** Quando a conexão do escritório (WebSocket) caía,
    mesmo por 1 s, o servidor tirava a pessoa na hora: o avatar sumia para todos, ela saía da sala de vídeo e o
    app desmontava a tela e reconectava do zero (2 a 15 s). **Corrigido:** o servidor segura a pessoa no
-   escritório e na call por até 30 s; o app volta para a mesma sessão sozinho, com um aviso discreto
+   escritório e na call por até 45 s; o app volta para a mesma sessão sozinho, com um aviso discreto
    ("Conexão instável — reconectando…"). Os outros veem "📶 reconectando" ao lado do nome.
 2. **Abrir em dois lugares** (app + navegador, ou duas abas) derruba a sessão anterior. Agora fica
    registrado ("Abriu o escritório em outro lugar") e aparece no diagnóstico.
@@ -34,7 +34,7 @@ de cada pessoa. Tudo aparece em **Painel do ADM → Conexão e quedas** e fica g
 ### Eventos registrados
 
 - **Servidor:** conexão do escritório caiu (com o código: "caiu sem aviso", "o servidor reiniciou"…),
-  reconectou sozinho (quanto tempo levou), não voltou em 30 s, voltou entrando de novo, abriu em outro
+  reconectou sozinho (quanto tempo levou), não voltou em 45 s, voltou entrando de novo, abriu em outro
   lugar, servidor iniciado/reiniciado (atualização)/caiu (erro no app, falta de memória ou VPS reiniciada,
   com quanto tempo ficou fora), atualização pedida, LiveKit/banco/Redis parou e voltou, VPS sobrecarregada
   (CPU ≥ 90%, CPU roubada ≥ 20% ou app travando ≥ 200 ms por 1 min) e pouca memória.

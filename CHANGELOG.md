@@ -3,6 +3,51 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.16.0 — 10/12/2026 — Voz primeiro: vídeo e tela cedem antes, a call aguenta as quedas
+
+A regra agora é uma só: **a voz de todos vem antes de tudo**. Se a internet de alguém apertar, o vídeo e a
+tela perdem qualidade (ou pausam só para essa pessoa), mas a voz segue limpa.
+
+**Voz na frente do vídeo e da tela**
+- **Prioridade:** o microfone sai com prioridade **alta**, a tela com **média** e a câmera com **baixa**. Na
+  internet de quem fala, a voz passa primeiro; a câmera é a primeira a ceder. A voz vai com redundância
+  (cada pacote leva uma cópia do anterior, então perder um pacote não picota) e quase não usa banda no
+  silêncio.
+- **Tela compartilhada em duas camadas** (imagem cheia e metade da resolução). Quem tem internet boa e vê a
+  tela grande continua recebendo a imagem cheia e nítida; quem não aguenta recebe a metade ou menos quadros
+  por segundo, em vez de uma tela pesada que travava a voz dela. Antes era uma camada só, igual para todos.
+  Teto de banda menor: **nitidez** a 15 quadros, até 3 Mbps (Full HD) ou 4,5 Mbps (2K); **movimento** a
+  30 quadros, até 4,5 ou 6 Mbps (antes 6 a 14 Mbps).
+- **Servidor de mídia pausa o vídeo antes de travar a voz:** quando a internet de alguém não dá conta, o
+  servidor baixa a qualidade e, em último caso, pausa câmera ou tela **só para essa pessoa**. O áudio nunca é
+  pausado. ⚠️ Esta parte muda a configuração do servidor de mídia, que o botão **Atualizar servidor** não
+  mexe: rode uma vez na VPS, fora do horário de reunião, `cd /opt/office-imp && ./update.sh` (as calls caem
+  por alguns segundos enquanto o servidor de mídia reinicia).
+
+**A call aguenta as quedas da conexão do escritório**
+- **O app percebe a queda em 15 s, e não em 40 a 100 s.** Quando a internet sumia no meio do caminho, o
+  computador demorava mais de um minuto para notar; nesse meio tempo o servidor desistia da pessoa e a
+  tirava da call (no registro de 03 a 10/12 foram 26 vezes "Não voltou em 30 s"). Agora o app confere a
+  conexão a cada 5 s e, sem resposta a 3 seguidas, já volta para a mesma sessão.
+- **Espera do servidor de 30 s para 45 s** antes de tirar alguém do escritório e da call.
+- **A call continua enquanto o escritório reconecta** (até 30 s). A voz não passa pela conexão do
+  escritório; se ela cair e voltar, você segue ouvindo e sendo ouvido.
+- **Volta para onde estava:** depois de uma queda (ou de uma atualização do servidor), o app reaparece no
+  mesmo lugar — a mesma sala de reunião, a mesma call — e não na própria mesa. Entrar de novo pelo mesmo app
+  também não aparece mais como "Abriu o escritório em outro lugar".
+- **Atualizar o servidor não derruba mais a call:** o servidor de mídia não reinicia junto com o app, então
+  ninguém é tirado da sala de áudio e vídeo durante a atualização.
+- **Entrar numa área privada sem esperar 4 s** quando o servidor ainda não tinha recebido a posição nova: o
+  app tenta de novo em meio segundo.
+
+**Painel do ADM → Conexão e quedas sem falsos alarmes**
+- **O "100% do áudio picotado" sumiu.** Com a outra pessoa calada ou de microfone fechado não chega áudio, o
+  navegador preenche o silêncio e a conta tratava isso como picote (por isso Picote e Call ruim apareciam
+  altos em quem fica na call em silêncio). Agora só conta o áudio que chegou com falhas; as medições antigas
+  com esse erro saem da média.
+- **Andar entre as áreas não conta mais como queda** ("removido da sala" é o servidor trocando você de sala).
+  Os registros antigos também deixam de contar.
+
 ## 1.15.0 — 10/12/2026 — Setup vira uma configuração própria e mais 23 setups de mesa
 
 ![Minha mesa → Decorar: o Setup numa linha própria, com os grupos](docs/setups-1.15/build-tool-setup.png)

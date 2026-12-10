@@ -98,7 +98,10 @@ interface Runtime {
  * Quanto tempo o servidor segura a pessoa no escritório (e na call) depois que a conexão cai sem
  * aviso. Uma piscada no Wi-Fi não derruba mais ninguém: o app reconecta e continua de onde estava.
  */
-export const RECONNECT = { seconds: 30 };
+export const RECONNECT = { seconds: 45 };
+
+/** Reentrada depois de uma queda ou de um reinício do servidor: volta para onde estava se foi há pouco. */
+const SPOT_MEMORY_MS = 3 * 60_000;
 
 /** Motivos que o cliente pode informar (os outros são definidos só pelo servidor). */
 const CLIENT_END_REASONS = new Set<EndReason>(['left', 'closed', 'lid', 'sleep_idle', 'sleep', 'sleep_detected', 'shutdown']);
@@ -216,10 +219,22 @@ export class OfficeRoom extends Room {
     const clientKind = CLIENTS.has(options?.client) ? String(options.client) : null;
     const existing = this.players.get(subject.id);
     let rejoinFrom: number | null = null;
+    // Voz primeiro: o mesmo app voltando de uma queda reaparece onde estava (na mesma sala de reunião),
+    // e não na própria mesa, para continuar na mesma call. A call (LiveKit) não passa por esta conexão
+    // e pode nem ter caído: por isso a pessoa não é tirada da sala de áudio e vídeo nessa troca.
+    let backTo: { x: number; y: number; areaId: string | null } | null = null;
     if (existing?.dropAt) {
       // a mesma pessoa voltando por uma entrada nova enquanto o servidor ainda esperava a reconexão
       rejoinFrom = existing.dropAt;
-      await this.removePlayer(subject.id, existing.client, 'connection_lost', existing.dropAt);
+      if (joinReason === 'reconnect') backTo = { x: existing.state.x, y: existing.state.y, areaId: existing.state.areaId };
+      await this.removePlayer(subject.id, existing.client, 'connection_lost', existing.dropAt, { keepMedia: backTo !== null });
+    } else if (existing && joinReason === 'reconnect') {
+      // o mesmo app voltando antes de o servidor perceber que a conexão antiga morreu (a internet
+      // sumiu no meio do caminho): não é "abriu em outro lugar", é só trocar a conexão
+      rejoinFrom = Date.now();
+      backTo = { x: existing.state.x, y: existing.state.y, areaId: existing.state.areaId };
+      await this.removePlayer(subject.id, existing.client, 'connection_lost', undefined, { keepMedia: true });
+      existing.client.leave(4003);
     } else if (existing) {
       existing.client.send('kick', { reason: 'other_session' });
       this.removePlayer(subject.id, existing.client, 'other_session');
@@ -236,6 +251,8 @@ export class OfficeRoom extends Room {
       });
     }
     if (rejoinFrom === null && joinReason === 'reconnect') rejoinFrom = await this.lastDropEnd(subject.id);
+    // servidor reiniciado (atualização) ou a espera já tinha acabado: a última posição gravada
+    if (!backTo && joinReason === 'reconnect' && subject.kind === 'user') backTo = await this.lastSpot(subject.id);
     if (rejoinFrom !== null) {
       void logNet({
         officeId: this.officeId,
@@ -269,8 +286,14 @@ export class OfficeRoom extends Room {
         if (free) dir = deskChairDir(desk);
       }
     }
-    const start = this.resolveSpawn(pos, subject.role, Boolean(pos));
+    let start = this.resolveSpawn(pos, subject.role, Boolean(pos));
+    if (backTo) {
+      const back = this.resolveSpawn({ x: backTo.x, y: backTo.y }, subject.role, true);
+      if (back.x === backTo.x && back.y === backTo.y) start = back;
+    }
     const area = privateAreaAt(this.map, this.areaIndex, start.x, start.y);
+    // não deu para voltar à mesma sala (cheia, mapa mudou): aí sim sai da call de lá
+    if (backTo?.areaId && backTo.areaId !== (area?.id ?? null)) void removeFromLkRoom(lkRoomName(this.officeId, backTo.areaId), subject.id);
     const state: PlayerState = {
       id: subject.id,
       name: subject.name,
@@ -344,6 +367,29 @@ export class OfficeRoom extends Room {
     return null;
   }
 
+  /** Onde a pessoa estava, se ela caiu ou o servidor reiniciou há pouco (até 3 min). */
+  private async lastSpot(subjectId: string): Promise<{ x: number; y: number; areaId: null } | null> {
+    try {
+      const [last] = await db()
+        .select({ end: schema.presenceSessions.end, reason: schema.presenceSessions.endReason })
+        .from(schema.presenceSessions)
+        .where(and(eq(schema.presenceSessions.officeId, this.officeId), eq(schema.presenceSessions.subjectId, subjectId)))
+        .orderBy(desc(schema.presenceSessions.start))
+        .limit(1);
+      if (!last?.end || Date.now() - last.end > SPOT_MEMORY_MS) return null;
+      if (last.reason !== 'connection_lost' && last.reason !== 'server_restart') return null;
+      const [m] = await db()
+        .select({ x: schema.officeMembers.lastX, y: schema.officeMembers.lastY })
+        .from(schema.officeMembers)
+        .where(and(eq(schema.officeMembers.officeId, this.officeId), eq(schema.officeMembers.userId, subjectId)))
+        .limit(1);
+      if (m?.x == null || m?.y == null) return null;
+      return { x: m.x, y: m.y, areaId: null };
+    } catch {
+      return null;
+    }
+  }
+
   async onLeave(client: Client, consented?: boolean) {
     let id: string | null = null;
     let p: Runtime | undefined;
@@ -361,7 +407,8 @@ export class OfficeRoom extends Room {
     }
     // o servidor está desligando (atualização/reinício): não há o que esperar
     if ((this as unknown as { _internalState: number })._internalState === 2) {
-      this.removePlayer(id, client, 'server_restart');
+      // espera gravar a posição: ao voltar, a pessoa reaparece onde estava (e segue na mesma call)
+      await this.removePlayer(id, client, 'server_restart');
       return;
     }
     // queda sem aviso: segura a pessoa no escritório e na call enquanto o app tenta reconectar
@@ -403,25 +450,31 @@ export class OfficeRoom extends Room {
   }
 
   /** Tira a pessoa do escritório. A promessa termina quando a saída foi gravada no banco. */
-  private removePlayer(id: string, client: Client, reason: EndReason = 'left', at?: number): Promise<void> {
+  private removePlayer(id: string, client: Client, reason: EndReason = 'left', at?: number, opts: { keepMedia?: boolean } = {}): Promise<void> {
     const p = this.players.get(id);
     if (!p || p.client !== client) return Promise.resolve();
     this.players.delete(id);
     this.lastViews.delete(id);
     const saved = this.tracker.leave(id, reason, at);
-    if (p.kind === 'user') {
-      db()
-        .update(schema.officeMembers)
-        .set({ lastX: p.state.x, lastY: p.state.y })
-        .where(and(eq(schema.officeMembers.officeId, this.officeId), eq(schema.officeMembers.userId, id)))
-        .catch(() => {});
-    }
-    if (p.state.areaId) void removeFromLkRoom(lkRoomName(this.officeId, p.state.areaId), id);
+    const spot =
+      p.kind === 'user'
+        ? db()
+            .update(schema.officeMembers)
+            .set({ lastX: p.state.x, lastY: p.state.y })
+            .where(and(eq(schema.officeMembers.officeId, this.officeId), eq(schema.officeMembers.userId, id)))
+            .then(
+              () => {},
+              () => {},
+            )
+        : Promise.resolve();
+    // O servidor de mídia (LiveKit) não reinicia junto com o app: numa atualização, ou quando o mesmo
+    // app volta de uma queda, a pessoa segue na call em vez de ser derrubada dela.
+    if (p.state.areaId && reason !== 'server_restart' && !opts.keepMedia) void removeFromLkRoom(lkRoomName(this.officeId, p.state.areaId), id);
     this.musicLeave(id, true);
     this.broadcast('leave', { id });
     this.broadcastDesks();
     this.avDirty = true;
-    return saved;
+    return Promise.all([saved, spot]).then(() => {});
   }
 
   // ---------- utilidades ----------

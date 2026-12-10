@@ -64,6 +64,11 @@ export class RtcMonitor {
 
   /** A sala caiu sem a gente pedir (o LiveKit desistiu de reconectar). */
   disconnected(reason: number | undefined) {
+    // 4 = removido da sala pelo servidor: é a troca de sala ao andar entre as áreas, não queda
+    if (reason === 4) {
+      this.reconnectingAt = null;
+      return;
+    }
     const label = reason !== undefined ? (RTC_DISCONNECT_LABEL[reason] ?? `motivo ${reason}`) : 'motivo desconhecido';
     telemetry.event('rtc_disconnected', {
       durationMs: this.reconnectingAt ? serverNow() - this.reconnectingAt : null,

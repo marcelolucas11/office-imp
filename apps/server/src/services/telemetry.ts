@@ -570,6 +570,27 @@ function pctile(values: number[], p: number): number | null {
   return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 }
 
+/**
+ * "Removido da sala" (código 4 do LiveKit) é o servidor trocando a pessoa de sala ao andar entre as
+ * áreas do escritório: é o funcionamento normal, não queda. Até a 1.15.0 isso entrava nas quedas.
+ */
+function isAreaSwitch(e: { kind: string; detail: Record<string, unknown> | null }): boolean {
+  return e.kind === 'rtc_disconnected' && e.detail?.code === 4;
+}
+
+function isDrop(e: { kind: string; detail: Record<string, unknown> | null }): boolean {
+  return Boolean(NET_KIND[e.kind as keyof typeof NET_KIND]?.drop) && !isAreaSwitch(e);
+}
+
+/**
+ * Amostras gravadas antes da 1.15.1: com a outra pessoa calada ou de microfone fechado não chega
+ * pacote nenhum, o navegador remenda o silêncio e a conta dava "100% do áudio picotado". Não é
+ * picote: fica fora da média e do "Call ruim".
+ */
+function silentConceal(s: { conceal: number | null; inLoss: number | null }): boolean {
+  return s.inLoss === null && (s.conceal ?? 0) >= 995;
+}
+
 const avgOf = (v: (number | null)[]) => {
   const x = v.filter((n): n is number => typeof n === 'number');
   return x.length ? round1(x.reduce((a, b) => a + b, 0) / x.length) : null;
@@ -642,7 +663,7 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
     if (!e.subjectId) continue;
     const p = person(e.subjectId, e.subjectName, e.client);
     const info = NET_KIND[e.kind];
-    if (info?.drop) {
+    if (info && isDrop(e)) {
       p.drops++;
       p.lastAt = Math.max(p.lastAt ?? 0, e.at);
       if (e.group === 'office') p.officeDrops++;
@@ -668,13 +689,13 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
     p.avgJitterMs = avgOf(list.map((s) => s.jitterMs));
     p.avgInLossPct = avgOf(list.map((s) => (s.inLoss === null ? null : s.inLoss / 10)));
     p.avgOutLossPct = avgOf(list.map((s) => (s.outLoss === null ? null : s.outLoss / 10)));
-    p.avgConcealPct = avgOf(list.map((s) => (s.conceal === null ? null : s.conceal / 10)));
+    p.avgConcealPct = avgOf(list.map((s) => (s.conceal === null || silentConceal(s) ? null : s.conceal / 10)));
     const poor = list.filter(
       (s) =>
         s.quality === 'poor' ||
         s.quality === 'lost' ||
         (s.inLoss ?? 0) / 10 >= RTC_POOR.lossPct ||
-        (s.conceal ?? 0) / 10 >= RTC_POOR.concealPct ||
+        (!silentConceal(s) && (s.conceal ?? 0) / 10 >= RTC_POOR.concealPct) ||
         (s.rttMs ?? 0) >= RTC_POOR.rttMs ||
         (s.jitterMs ?? 0) >= RTC_POOR.jitterMs,
     ).length;
@@ -694,13 +715,13 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
   const buckets: { t: number; office: number; av: number; network: number; server: number }[] = [];
   for (let t = start; t <= to; t += bucketMs) buckets.push({ t, office: 0, av: 0, network: 0, server: 0 });
   for (const e of all) {
-    if (!NET_KIND[e.kind]?.drop) continue;
+    if (!isDrop(e)) continue;
     const i = Math.floor((e.at - start) / bucketMs);
     if (buckets[i]) buckets[i][e.group]++;
   }
 
   // ---- resumo ----
-  const drops = all.filter((e) => NET_KIND[e.kind]?.drop && e.subjectId);
+  const drops = all.filter((e) => isDrop(e) && e.subjectId);
   const wsDrops = all.filter((e) => e.kind === 'ws_drop').length;
   const resumed = all.filter((e) => e.kind === 'ws_resumed');
   const lost = all.filter((e) => e.kind === 'ws_lost').length;
@@ -718,7 +739,7 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
     lost,
     autoRecoverPct: wsDrops ? round1((100 * resumed.length) / wsDrops) : null,
     avgDownMs: downs.length ? Math.round(downs.reduce((a, b) => a + b, 0) / downs.length) : null,
-    avDrops: all.filter((e) => e.kind === 'rtc_reconnecting' || e.kind === 'rtc_disconnected' || e.kind === 'rtc_connect_fail').length,
+    avDrops: all.filter((e) => (e.kind === 'rtc_reconnecting' || e.kind === 'rtc_disconnected' || e.kind === 'rtc_connect_fail') && !isAreaSwitch(e)).length,
     serverIncidents: serverDown.length + all.filter((e) => e.kind === 'dep_down' || e.kind === 'overload' || e.kind === 'mem_low').length,
     serverDowntimeMs: serverDown.reduce((n, e) => n + (e.durationMs ?? 0), 0),
     cpuP95: pctile(cpu, 95),
@@ -735,7 +756,7 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
   if (filter.group) events = events.filter((e) => e.group === filter.group);
   if (filter.severity) events = events.filter((e) => (filter.severity === 'warn' ? e.severity !== 'info' : e.severity === filter.severity));
   if (filter.subjectId) events = events.filter((e) => e.subjectId === filter.subjectId);
-  if (filter.dropsOnly) events = events.filter((e) => NET_KIND[e.kind]?.drop);
+  if (filter.dropsOnly) events = events.filter((e) => isDrop(e));
   const totalEvents = events.length;
   events = events.slice(0, 1000);
 
@@ -796,7 +817,7 @@ export function diagnose(all: NetEventRow[], people: NetPersonRow[], healthRows:
   }
 
   // quedas coletivas: 3+ pessoas caindo no mesmo minuto, sem reinício do servidor
-  const wsDrops = all.filter((e) => e.kind === 'ws_drop' || e.kind === 'rtc_reconnecting' || e.kind === 'rtc_disconnected').sort((a, b) => a.at - b.at);
+  const wsDrops = all.filter((e) => (e.kind === 'ws_drop' || e.kind === 'rtc_reconnecting' || e.kind === 'rtc_disconnected') && !isAreaSwitch(e)).sort((a, b) => a.at - b.at);
   const serverTimes = [...crashes, ...restarts].map((e) => e.at);
   const clusters: { at: number; people: Set<string> }[] = [];
   for (const e of wsDrops) {
