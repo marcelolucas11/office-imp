@@ -46,6 +46,7 @@ import { FLOOR_IDS, WALL_IDS, floorLabel, wallLabel } from './tileLabels';
 import { toast } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
+import { SetupPicker } from './SetupPicker';
 import { uploadImage } from './Modals';
 import { Emo, EmoText, Ico, type IcoName } from '../lib/icons';
 import { MOD, isMac } from './kit';
@@ -871,7 +872,7 @@ export default function Mapmaker() {
                   <Input value={selected.props?.text ?? ''} onChange={(e) => setProp('text', e.target.value.slice(0, def.text!.max))} placeholder={def.text.default} maxLength={def.text.max} data-testid="obj-text" />
                 </Field>
               ) : null}
-              {hasVariants(selected.type) ? <p className="text-[11px] text-muted">{t('mm.pColorTab', 'Cor e setup: na aba “Cor”, no canto do mapa.')}</p> : null}
+              {hasVariants(selected.type) ? <p className="text-[11px] text-muted">{deskSetups(selected.type).length ? t('mm.pColorSetup', 'Cor e setup: nos painéis do canto do mapa.') : t('mm.pColorTab2', 'Cor: no painel do canto do mapa.')}</p> : null}
               {deskLook ? (
                 <p className="rounded-lg border border-gold/40 bg-gold/10 p-2 text-[11px] leading-snug" data-testid="obj-desk-look">
                   {t('mm.deskLook', '{{name}} personalizou esta mesa ({{what}}). No escritório essa escolha vale até a mesa ser liberada; aqui você edita o padrão dela.', { name: deskLook.name, what: deskLook.what })}
@@ -945,49 +946,72 @@ export default function Mapmaker() {
           ) : null}
           <div className="relative min-h-0 flex-1">
           {colorTarget || placing ? (
-            <div className="absolute right-3 top-3 z-10">
+            <div className="absolute right-3 top-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto">
               {colorHidden ? (
                 <button type="button" onClick={() => setColorHidden(false)} data-testid="color-tab-show" className="rounded-full border border-gold/60 bg-panel/95 px-3 py-1 text-xs font-semibold text-gold shadow-lg">
-                  <EmoText text={t('mm.colorShow', '🎨 Cor')} />
+                  <EmoText text={deskSetups(colorTarget?.type ?? placing ?? '').length ? t('mm.colorSetupShow', '🎨 Cor e setup') : t('mm.colorShow', '🎨 Cor')} />
                 </button>
               ) : colorTarget ? (
-                <ColorTab
-                  key={colorTarget.id}
-                  type={colorTarget.type}
-                  color={colorTarget.color}
-                  setup={colorTarget.setup}
-                  note={t('mm.colorSelected', 'Objeto selecionado. A escolha vale também para os próximos deste tipo.')}
-                  onHide={() => setColorHidden(true)}
-                  onColor={(id) => {
-                    setPlaceColors((c) => ({ ...c, [colorTarget.type]: id }));
-                    patchObj((o) => {
-                      if (id === objectColors(o.type)[0]?.id) delete o.color;
-                      else o.color = id;
-                    });
-                  }}
-                  onSetup={
-                    deskSetups(colorTarget.type).length
-                      ? (id) => {
-                          setPlaceSetups((c) => ({ ...c, [colorTarget.type]: id }));
-                          patchObj((o) => {
-                            if (id === deskSetups(o.type)[0]?.id) delete o.setup;
-                            else o.setup = id;
-                          });
-                        }
-                      : undefined
-                  }
-                />
+                // cor e setup são dois painéis separados (o setup só aparece nas mesas de trabalho)
+                <div className="flex flex-col items-end gap-2">
+                  <ColorTab
+                    key={colorTarget.id}
+                    type={colorTarget.type}
+                    color={colorTarget.color}
+                    note={t('mm.colorSelected', 'Objeto selecionado. A escolha vale também para os próximos deste tipo.')}
+                    onHide={() => setColorHidden(true)}
+                    onColor={(id) => {
+                      setPlaceColors((c) => ({ ...c, [colorTarget.type]: id }));
+                      patchObj((o) => {
+                        if (id === objectColors(o.type)[0]?.id) delete o.color;
+                        else o.color = id;
+                      });
+                    }}
+                  />
+                  {deskSetups(colorTarget.type).length ? (
+                    <SetupPicker
+                      key={`setup-${colorTarget.id}`}
+                      testid="mm-setup"
+                      listClassName="max-h-[min(18rem,30vh)]"
+                      type={colorTarget.type}
+                      color={colorTarget.color}
+                      setup={colorTarget.setup}
+                      note={t('mm.setupSelected', 'Mesa selecionada. O setup vale também para as próximas mesas deste tipo.')}
+                      onHide={() => setColorHidden(true)}
+                      onPick={(id) => {
+                        setPlaceSetups((c) => ({ ...c, [colorTarget.type]: id }));
+                        patchObj((o) => {
+                          if (id === deskSetups(o.type)[0]?.id) delete o.setup;
+                          else o.setup = id;
+                        });
+                      }}
+                    />
+                  ) : null}
+                </div>
               ) : (
-                <ColorTab
-                  key={placing!}
-                  type={placing!}
-                  color={placeColors[placing!]}
-                  setup={placeSetups[placing!]}
-                  note={t('mm.colorPlace', 'Para os próximos que você colocar.')}
-                  onHide={() => setColorHidden(true)}
-                  onColor={(id) => setPlaceColors((c) => ({ ...c, [placing!]: id }))}
-                  onSetup={deskSetups(placing!).length ? (id) => setPlaceSetups((c) => ({ ...c, [placing!]: id })) : undefined}
-                />
+                <div className="flex flex-col items-end gap-2">
+                  <ColorTab
+                    key={placing!}
+                    type={placing!}
+                    color={placeColors[placing!]}
+                    note={t('mm.colorPlace', 'Para os próximos que você colocar.')}
+                    onHide={() => setColorHidden(true)}
+                    onColor={(id) => setPlaceColors((c) => ({ ...c, [placing!]: id }))}
+                  />
+                  {deskSetups(placing!).length ? (
+                    <SetupPicker
+                      key={`setup-${placing!}`}
+                      testid="mm-setup"
+                      listClassName="max-h-[min(18rem,30vh)]"
+                      type={placing!}
+                      color={placeColors[placing!]}
+                      setup={placeSetups[placing!]}
+                      note={t('mm.setupPlace', 'Para as próximas mesas que você colocar.')}
+                      onHide={() => setColorHidden(true)}
+                      onPick={(id) => setPlaceSetups((c) => ({ ...c, [placing!]: id }))}
+                    />
+                  ) : null}
+                </div>
               )}
             </div>
           ) : null}

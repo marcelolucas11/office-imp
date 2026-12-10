@@ -32,6 +32,7 @@ import { t } from '../lib/i18n';
 import { toast, useSession } from '../lib/session';
 import { ColorTab, ICON_TILE, hasVariants } from './ColorTab';
 import { groupLabel } from './groupLabels';
+import { SetupPicker } from './SetupPicker';
 import { WaveButton } from './WavePopup';
 import { Emo, EmoText, Ico } from '../lib/icons';
 
@@ -180,8 +181,11 @@ export function DeskModal({ deskId }: { deskId: string }) {
   );
 }
 
-/** O que a aba "Cor" da Build Tool está mostrando: o objeto que vai ser colocado, um já colocado, a mesa, a cadeira ou o tapete. */
-type BuildTarget = { kind: 'new' } | { kind: 'decor'; id: string } | { kind: 'desk' } | { kind: 'chair' } | { kind: 'rug' };
+/** O que o painel do canto da Build Tool está mostrando: o objeto que vai ser colocado, um já colocado, a mesa, o setup, a cadeira ou o tapete. */
+type BuildTarget = { kind: 'new' } | { kind: 'decor'; id: string } | { kind: 'desk' } | { kind: 'setup' } | { kind: 'chair' } | { kind: 'rug' };
+
+/** Nome curto de um tipo, sem a explicação entre parênteses ("Mesa em L (direção → espelha)" → "Mesa em L"). */
+const shortLabel = (type: string) => (OBJECT_DEFS[type]?.label ?? type).replace(/\s*\(.*\)\s*$/, '');
 
 /** Grade de escolha por miniatura (modelo da mesa, tipo de cadeira), no mesmo visual da aba "Cor". */
 function PickGrid({ title, items, current, onPick, testid, extra }: { title: string; items: { id: string; label: string; icon: string }[]; current: string | null; onPick: (id: string) => void; testid: string; extra?: React.ReactNode }) {
@@ -278,7 +282,7 @@ export function MyDeskModal({ initialTab = 'inbox', decorId }: { initialTab?: 'i
             <PickGrid
               testid="build-model"
               title={t('mydesk.model', 'Modelo da mesa')}
-              items={models.map((m) => ({ id: m, label: OBJECT_DEFS[m]?.label ?? m, icon: objectIcon(m, undefined, objSetup(desk)?.id, 48, true) }))}
+              items={models.map((m) => ({ id: m, label: OBJECT_DEFS[m]?.label ?? m, icon: objectIcon(m, undefined, 'none', 48, true) }))}
               current={desk.type}
               onPick={(id) => net.send('desk:look', { type: id })}
             />
@@ -287,10 +291,8 @@ export function MyDeskModal({ initialTab = 'inbox', decorId }: { initialTab?: 'i
             testid="build-color"
             type={desk.type}
             color={objColor(desk)?.id}
-            setup={objSetup(desk)?.id}
             note={t('mydesk.deskNote', 'A sua mesa, para todo o escritório. Ao deixar o posto, ela volta ao que era.')}
             onColor={(id) => net.send('desk:look', { color: id })}
-            onSetup={(id) => net.send('desk:look', { setup: id })}
           />
           {look ? (
             <Button small variant="ghost" data-testid="desk-look-reset" onClick={() => net.send('desk:look', { reset: true })}>
@@ -298,6 +300,25 @@ export function MyDeskModal({ initialTab = 'inbox', decorId }: { initialTab?: 'i
             </Button>
           ) : null}
         </div>
+      );
+    }
+    if (target.kind === 'setup' && desk) {
+      return (
+        <SetupPicker
+          testid="build-setup"
+          type={desk.type}
+          color={objColor(desk)?.id}
+          setup={objSetup(desk)?.id}
+          note={t('mydesk.setupNote', 'O computador e as telas em cima da sua mesa, para todo o escritório. Ao deixar o posto, volta ao que era.')}
+          onPick={(id) => net.send('desk:look', { setup: id })}
+          footer={
+            look?.setup ? (
+              <Button small variant="ghost" className="mt-1 self-start" data-testid="build-setup-reset" onClick={() => net.send('desk:look', { setup: null })}>
+                {t('mydesk.setupReset', 'Voltar ao setup original da mesa')}
+              </Button>
+            ) : null
+          }
+        />
       );
     }
     if (target.kind === 'chair' && desk) {
@@ -377,15 +398,28 @@ export function MyDeskModal({ initialTab = 'inbox', decorId }: { initialTab?: 'i
           <div className="min-w-0 flex-1 space-y-3">
             {desk ? (
               <button type="button" data-testid="build-desk" onClick={() => setTarget({ kind: 'desk' })} className={rowClass(target.kind === 'desk')}>
-                <img src={objectIcon(desk.type, desk.color, desk.setup, 40, true)} alt="" className={cx('pixel h-10 w-10', ICON_TILE)} />
+                <img src={objectIcon(desk.type, desk.color, 'none', 40, true)} alt="" className={cx('pixel h-10 w-10', ICON_TILE)} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{t('mydesk.myDesk', 'A sua mesa')}</span>
                   <span className="block truncate text-xs text-muted">
-                    {[objSetup(desk)?.label, objColor(desk)?.label].filter(Boolean).join(' · ')}
-                    {look ? ` · ${t('mydesk.custom', 'personalizada')}` : ''}
+                    {[shortLabel(desk.type), objColor(desk)?.label].filter(Boolean).join(' · ')}
+                    {look?.type || look?.color ? ` · ${t('mydesk.custom', 'personalizada')}` : ''}
                   </span>
                 </span>
-                <span className="text-xs text-gold">{t('mydesk.deskCustomize', 'Modelo, cor e setup')}</span>
+                <span className="text-xs text-gold">{t('mydesk.deskCustomize2', 'Modelo e cor')}</span>
+              </button>
+            ) : null}
+            {desk ? (
+              <button type="button" data-testid="build-setup-row" onClick={() => setTarget({ kind: 'setup' })} className={rowClass(target.kind === 'setup')}>
+                <img src={objectIcon(desk.type, desk.color, desk.setup, 40, true)} alt="" className={cx('pixel h-10 w-10', ICON_TILE)} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{t('mydesk.setup', 'Setup')}</span>
+                  <span className="block truncate text-xs text-muted">
+                    {objSetup(desk)?.label}
+                    {look?.setup ? ` · ${t('mydesk.customSetup', 'escolhido por você')}` : ''}
+                  </span>
+                </span>
+                <span className="text-xs text-gold">{t('mydesk.setupCustomize', 'Computador e telas')}</span>
               </button>
             ) : null}
             {desk ? (

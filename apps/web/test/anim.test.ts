@@ -30,6 +30,8 @@ beforeAll(() => setCanvasFactory((w, h) => createCanvas(w, h) as unknown as HTML
 afterAll(() => setCanvasFactory());
 
 const obj = (type: string, extra: Partial<MapObject> = {}): MapObject => ({ id: 't', type, x: 0, y: 0, ...extra });
+/** Os setups da Fase C2 (antes da 1.15), na ordem do catálogo. */
+const PHASE_C2_SETUPS = ['monitor', 'gamer', 'dual', 'laptop_silver', 'aio', 'laptop', 'none'];
 const px = (c: HTMLCanvasElement) => Sprite.fromCanvas(c);
 const same = (a: Sprite, b: Sprite) => a.w === b.w && a.h === b.h && a.data.every((v, i) => v === b.data[i]);
 
@@ -89,12 +91,20 @@ describe('quadros pré-gerados dos objetos', () => {
       expect(same(frameOf(strip, strip.frames - 1), px(objectSprite(o, strip.frames - 1, { breeze }))), `${o.type} último quadro`).toBe(true);
       expect(strip.canvas.width).toBe(strip.w * strip.frames);
     }
-  }, 60_000);
+  }, 120_000);
 
   it('o quadro 0 de todos os animados continua com os pixels de antes da Fase F', () => {
-    // hash combinado do desenho estático das 622 variantes animadas, conferido com o código de antes da Fase F (dd90131)
+    // hash combinado do desenho estático das 622 variantes animadas, conferido com o código de antes da Fase F (dd90131);
+    // os setups da 1.15 ficam de fora (não existiam): os 7 de antes têm que continuar com os mesmos pixels
+    const before = new Set([undefined, ...PHASE_C2_SETUPS]);
     let h = 2166136261;
-    for (const { o } of animatedVariants()) h = hash(px(objectSprite(o)), h);
+    let n = 0;
+    for (const { o } of animatedVariants()) {
+      if (!before.has(o.setup)) continue;
+      h = hash(px(objectSprite(o)), h);
+      n++;
+    }
+    expect(n).toBe(622);
     expect(h.toString(16)).toBe('bd28567a');
   }, 30_000);
 
@@ -127,7 +137,7 @@ describe('quadros pré-gerados dos objetos', () => {
     }
   });
 
-  it('todo quadro tem o tamanho do estático e a animação muda alguma coisa', { timeout: 60_000 }, () => {
+  it('todo quadro tem o tamanho do estático e a animação muda alguma coisa', { timeout: 120_000 }, () => {
     for (const { o, breeze } of animatedVariants()) {
       const still = px(objectSprite(o));
       const n = objectFrames(o, { breeze });

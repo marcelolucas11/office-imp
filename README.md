@@ -20,7 +20,7 @@ e **Windows**, além do navegador.
 | **Áudio e vídeo** | Conexão por proximidade (raio de 2 blocos de fábrica; só a administração aumenta, até 10; volume cai com a distância), **área de conversa em cada mesa** (a câmera liga ao chegar), **salas privadas** isoladas de verdade, palco (**Spotlight**) que fala para todos, compartilhamento de tela por várias pessoas, **controles por pessoa** no vídeo e na tela (volume e silenciar só para você, ocultar o vídeo para você, e qualquer pessoa da conversa desliga o microfone, a câmera ou a tela de outra para todos), **controles no meio do vídeo** ao passar o mouse (silenciar e volume só para você), botões de microfone, câmera e tela com **seta para escolher o dispositivo e a qualidade**, entrada sempre com o microfone mudo, Visualização Simplificada e **Modo Mini** (só as câmeras flutuando, sem moldura; sozinho ou com todas as câmeras desligadas vira ícones pequenos com os bonecos, que se arrasta para qualquer canto, aumenta ou diminui pelas bordas e some em "Não incomodar"; no app desktop entra sozinho ao minimizar ou trocar de app, e o ícone na barra de menus tem a chave para ligar ou desligar isso) |
 | **Status e atalhos** | Disponível, Ocupado e **Não incomodar** (⌘/Ctrl + O / I / U), Ausente (manual), status personalizado com emoji; microfone e câmera com **⌘/Ctrl + D** e **⌘/Ctrl + E** |
 | **Comunicação** | Chat (perto de mim, todos, direta), reações, aceno, levantar a mão, lista de participantes, perfil |
-| **Mesas** | Cada pessoa tem a sua mesa, escolhe a **cor e o setup** dela (monitor, PC gamer, notebook…), decora com a Build Tool e recebe recados e presentes mesmo offline |
+| **Mesas** | Cada pessoa tem a sua mesa, escolhe o modelo, a cor e o **setup** dela (30 opções: monitor, PC gamer, notebook com tablet ou ultrawide, simulador, streamer…), decora com a Build Tool e recebe recados e presentes mesmo offline |
 | **Construção** | **Mapmaker** completo (15 pisos, 7 paredes, 69 objetos com 274 variantes de cor na aba "Cor", áreas, portais, versões) e objetos interativos: quadro branco colaborativo, site, TV, pôster, jogo e placa |
 | **Escritórios prontos** | Assistente cria o escritório para 1–10, 11–21 ou N pessoas, pergunta quantos sócios e se dividem a sala; **expansão** com aprovação quando a equipe cresce |
 | **Painel do ADM** | Em tempo real: horas online e ativas, tempo em cada status, tempo em call e com quem; linha do tempo por pessoa; CSV |
@@ -44,7 +44,7 @@ estética: os mapas e os avatares já salvos continuam valendo, sem migração m
 - **Cenário:** pisos e paredes novos (porcelanato, cimento queimado, espinha de peixe, tijolo,
   painel de madeira, divisória de vidro), janelas com vista, **exterior com grama e árvores** e
   **dia e noite** pelo horário do fuso do escritório.
-- **Objetos:** 8 mesas de trabalho, 6 assentos, 7 setups de mesa (do notebook ao PC gamer), objetos
+- **Objetos:** 8 mesas de trabalho, 6 assentos, 30 setups de mesa (do notebook ao PC gamer; 23 deles da 1.15), objetos
   de mesa, plantas, copa, aquário, letreiro neon com texto editável, relógio com a hora do
   escritório e mais. Cada objeto aparece uma vez na paleta e tem as cores na **aba "Cor"**.
 - **Mesa de cada pessoa:** cor e setup escolhidos pelo ocupante; "Deixar o posto" devolve ao padrão.
