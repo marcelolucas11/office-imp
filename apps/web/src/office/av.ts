@@ -76,21 +76,26 @@ export type ScreenFor = 'text' | 'motion';
  *    servidor manda menos quadros por segundo da mesma imagem, sem baixar a resolução;
  *  - 'maintain-resolution' no modo nitidez: o navegador também nunca reduz a resolução para economizar,
  *    só os quadros por segundo; o VP9 tem modo próprio para conteúdo de tela (texto e bordas finas);
- *  - prioridade alta: na disputa pela internet de quem compartilha, a tela vem antes da câmera;
+ *  - prioridade média: na disputa pela internet de quem compartilha, a tela vem antes da câmera, mas
+ *    depois da voz (o LiveKit publica o microfone com prioridade alta). Antes as duas empatavam;
+ *  - teto de banda menor e, no modo nitidez, 15 quadros por segundo: texto e planilha seguem nítidos
+ *    (a resolução não muda), mas a tela deixa de pedir até 6–14 Mbps. Com o servidor longe (Europa) e
+ *    uma única camada, quem tinha a internet mais fraca recebia mais do que aguentava e a voz de
+ *    todos picotava junto com a tela;
  *  - captura limitada por largura e altura máximas: mantém a proporção da tela (sem esticar).
  */
 export function screenProfile(res: ScreenRes, mode: ScreenFor) {
   const [width, height] = res === '1440' ? [2560, 1440] : [1920, 1080];
-  const fps = 30;
+  const fps = mode === 'text' ? 15 : 30;
   // teto, não consumo: com a tela parada o VP9 usa uma fração disso
-  const maxBitrate = res === '1440' ? (mode === 'text' ? 10_000_000 : 14_000_000) : mode === 'text' ? 6_000_000 : 8_000_000;
+  const maxBitrate = res === '1440' ? (mode === 'text' ? 4_000_000 : 6_000_000) : mode === 'text' ? 2_500_000 : 4_000_000;
   return {
     width,
     height,
     fps,
     contentHint: (mode === 'text' ? 'text' : 'motion') as 'text' | 'motion',
     degradation: (mode === 'text' ? 'maintain-resolution' : 'balanced') as RTCDegradationPreference,
-    encoding: { maxBitrate, maxFramerate: fps, priority: 'high' as RTCPriorityType },
+    encoding: { maxBitrate, maxFramerate: fps, priority: 'medium' as RTCPriorityType },
   };
 }
 
@@ -381,7 +386,10 @@ class AvManager {
             this.failing = { since: serverNow(), attempts: 1 };
             telemetry.event('rtc_connect_fail', { reason: errMsg(e).slice(0, 200), detail: { room: want === 'open' ? 'open' : 'private', online: navigator.onLine } });
           } else this.failing.attempts++;
-          this.scheduleRetry();
+          // Entrou ou saiu de uma área privada e o servidor ainda não recebeu a posição nova (o
+          // escritório fica a ~250 ms): não é falha de rede, tenta de novo logo em vez de esperar 4 s.
+          const areaRace = /área privada|not_in_area/i.test(errMsg(e));
+          this.scheduleRetry(areaRace && this.failing.attempts <= 6 ? 500 : 4000);
         }
       }
     }
@@ -397,12 +405,12 @@ class AvManager {
     this.refresh();
   }
 
-  private scheduleRetry() {
+  private scheduleRetry(delayMs = 4000) {
     if (this.retry || !this.active) return;
     this.retry = window.setTimeout(() => {
       this.retry = null;
       this.queue();
-    }, 4000);
+    }, delayMs);
   }
 
   private newRoom(): Room {

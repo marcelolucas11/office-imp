@@ -3,6 +3,26 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.15.1 — Calls mais estáveis no compartilhamento de tela e um "picote" que não era picote
+
+- **A voz deixa de picotar quando alguém compartilha a tela.** A tela pedia até 6 Mbps (Full HD) ou
+  14 Mbps (2K) numa camada só, e quem tinha a internet mais fraca recebia mais do que aguentava, levando
+  a voz junto. Agora: **nitidez** a 15 quadros por segundo e teto de 2,5 Mbps (Full HD) ou 4 Mbps (2K);
+  **movimento** a 30 quadros e 4 Mbps ou 6 Mbps. A resolução não muda (o texto continua nítido) e a
+  tela passa a ter prioridade **média**: vem antes da câmera, mas depois da voz.
+- **Painel do ADM → Conexão e quedas: o "100% do áudio picotado" sumiu.** Com a outra pessoa calada ou de
+  microfone fechado não chega áudio nenhum, o navegador preenche o silêncio e a conta tratava isso como
+  picote (por isso Picote e Call ruim apareciam altos em quem fica na call em silêncio). O picote agora
+  só conta o áudio que chegou e foi remendado, sem o silêncio, e as medições antigas com esse erro saem
+  da média.
+- **Andar entre as áreas não conta mais como queda.** O "Áudio e vídeo caíram: removido da sala" é o
+  servidor trocando você de sala quando você entra ou sai de uma área; isso inflava a coluna Quedas
+  (no Vinicius, 19 das quedas de áudio e vídeo da semana eram só isso). Os registros antigos também
+  deixam de contar.
+- **Entrar numa área privada sem esperar 4 s.** Quando o servidor ainda não tinha recebido a sua posição
+  nova, o pedido de áudio e vídeo era recusado e o app esperava 4 s para tentar de novo. Agora tenta de
+  novo em meio segundo.
+
 ## 1.15.0 — 10/12/2026 — Setup vira uma configuração própria e mais 23 setups de mesa
 
 ![Minha mesa → Decorar: o Setup numa linha própria, com os grupos](docs/setups-1.15/build-tool-setup.png)

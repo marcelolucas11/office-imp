@@ -6,6 +6,8 @@ export interface InboundPrev {
   lost: number;
   received: number;
   concealed: number;
+  /** Parte do remendo que é silêncio (a outra pessoa calada ou de microfone fechado). */
+  silent: number;
   samples: number;
 }
 
@@ -35,7 +37,8 @@ export function summarizeStats(pubReports: StatsLike[], subReports: StatsLike[],
     }
     if (!sel) return;
     if (typeof sel.currentRoundTripTime === 'number') rttMs = Math.round(sel.currentRoundTripTime * 1000);
-    if (typeof sel.availableOutgoingBitrate === 'number') outKbps = Math.round(sel.availableOutgoingBitrate / 1000);
+    // alguns navegadores informam 1 Gbps antes de terem uma estimativa: ignora valores absurdos
+    if (typeof sel.availableOutgoingBitrate === 'number' && sel.availableOutgoingBitrate < 200_000_000) outKbps = Math.round(sel.availableOutgoingBitrate / 1000);
     const local: any = r.get(sel.localCandidateId);
     if (local) transport = local.candidateType === 'relay' ? 'relay' : local.protocol === 'tcp' ? 'tcp' : 'udp';
   };
@@ -56,14 +59,27 @@ export function summarizeStats(pubReports: StatsLike[], subReports: StatsLike[],
     r.forEach((s: any) => {
       if (s.type !== 'inbound-rtp' || s.kind !== 'audio' || seen.has(s.id)) return;
       seen.add(s.id);
-      const cur = { lost: s.packetsLost ?? 0, received: s.packetsReceived ?? 0, concealed: s.concealedSamples ?? 0, samples: s.totalSamplesReceived ?? 0 };
+      const cur = {
+        lost: s.packetsLost ?? 0,
+        received: s.packetsReceived ?? 0,
+        concealed: s.concealedSamples ?? 0,
+        silent: s.silentConcealedSamples ?? 0,
+        samples: s.totalSamplesReceived ?? 0,
+      };
       const before = prev.get(s.id);
       prev.set(s.id, cur);
-      if (typeof s.jitter === 'number') jitters.push(s.jitter * 1000);
       if (!before) return;
-      lost += Math.max(0, cur.lost - before.lost);
-      received += Math.max(0, cur.received - before.received);
-      concealed += Math.max(0, cur.concealed - before.concealed);
+      const got = Math.max(0, cur.received - before.received);
+      const gone = Math.max(0, cur.lost - before.lost);
+      // Sem pacote nenhum na janela, a outra pessoa está de microfone fechado (o servidor para de
+      // mandar) ou calada (DTX): o navegador "remenda" o silêncio e isso não é picote. Antes isso
+      // virava "100% do áudio picotado" por horas seguidas em quem só ficava na call em silêncio.
+      if (got === 0 && gone === 0) return;
+      if (typeof s.jitter === 'number') jitters.push(s.jitter * 1000);
+      lost += gone;
+      received += got;
+      // picote de verdade = remendo que não é silêncio
+      concealed += Math.max(0, cur.concealed - before.concealed - Math.max(0, cur.silent - before.silent));
       total += Math.max(0, cur.samples - before.samples);
     });
   }
