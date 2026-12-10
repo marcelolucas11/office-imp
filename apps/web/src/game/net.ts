@@ -55,8 +55,8 @@ class OfficeNet {
   private lastTick = 0;
   private tickTimer: number | null = null;
   private client: Client | null = null;
-  /** Reconexão rápida em andamento (a conexão caiu sem aviso). */
-  private resuming: { token: string; dropAt: number } | null = null;
+  /** Reconexão rápida em andamento (a conexão caiu sem aviso). `lenientUntil`: até quando insistir mesmo com "token inválido". */
+  private resuming: { token: string; dropAt: number; lenientUntil?: number } | null = null;
   /** Último ping da conexão do escritório (ms). */
   wsRtt: number | null = null;
 
@@ -228,6 +228,9 @@ class OfficeNet {
     const get = useGame.getState;
     /** A entrada terminou (chegou o "init"): só então existe uma sessão para retomar se cair. */
     let established = false;
+    /** Vigia da conexão: quando chegou a última resposta do servidor e quantos pings estão sem resposta. */
+    let lastPong = Date.now();
+    let unanswered = 0;
 
     room.onMessage('init', (d) => {
       established = true;
@@ -249,6 +252,8 @@ class OfficeNet {
       if (unseen) toast(t('desk.unseen', 'Você tem {{n}} recado(s) novo(s) na sua mesa.', { n: unseen }), 'info', { label: t('desk.open', 'Ver'), run: () => useGame.setState({ modal: { kind: 'myDesk' } }) }, 9000);
     });
     room.onMessage('pong', (d) => {
+      lastPong = Date.now();
+      unanswered = 0;
       const rtt = Date.now() - d.t;
       this.wsRtt = rtt;
       set({ timeOffset: d.now + rtt / 2 - Date.now() });
@@ -405,18 +410,57 @@ class OfficeNet {
     });
     room.onError((code, message) => console.warn('[rede] erro', code, message));
 
-    this.pingTimer = window.setInterval(() => this.send('ping', { t: Date.now() }), 10000);
+    /**
+     * Vigia da conexão do escritório. Quando a internet some no meio do caminho (Wi-Fi, operadora), o
+     * sistema pode levar mais de um minuto para perceber que a conexão morreu — no registro de quedas
+     * isso aparecia como 40 a 100 s — e, nesse meio tempo, o servidor já tinha desistido da pessoa e a
+     * tirado da call. Sem resposta a 3 pings seguidos (15 s), o app dá a conexão por caída na hora e
+     * já tenta voltar para a mesma sessão, dentro da espera do servidor.
+     */
+    const heartbeat = () => {
+      if (this.room !== room) return;
+      if (established && unanswered >= PING_MISSES && Date.now() - lastPong >= PING_MS * PING_MISSES) {
+        this.dropStale(room);
+        return;
+      }
+      unanswered++;
+      this.send('ping', { t: Date.now() });
+    };
+    this.pingTimer = window.setInterval(heartbeat, PING_MS);
     this.send('ping', { t: Date.now() });
   }
 
+  /** A conexão parou de responder (veja o vigia em `bind`): larga ela e volta para a mesma sessão. */
+  private dropStale(room: Room) {
+    if (this.room !== room) return;
+    const token = room.reconnectionToken;
+    this.stopPing();
+    this.room = null;
+    // a conexão velha pode ainda entregar mensagens atrasadas: nada dela vale mais
+    try {
+      room.removeAllListeners();
+      room.connection.close();
+    } catch {}
+    if (this.wanted && !this.paused && token) {
+      // o servidor ainda pode não ter percebido a queda (ele leva até ~20 s): até lá a sessão não
+      // está liberada para retomar e responde "token inválido"; insiste em vez de desistir
+      this.resuming = { token, dropAt: Date.now(), lenientUntil: Date.now() + 25_000 };
+      useGame.setState({ link: 'weak' });
+      void this.resumeLink();
+      return;
+    }
+    bus.emit('net:down');
+    if (this.wanted) this.scheduleRetry('queda');
+  }
+
   /**
-   * Reconexão rápida: o servidor segura a pessoa por 30 s depois de uma queda. Tenta voltar à
+   * Reconexão rápida: o servidor segura a pessoa por 45 s depois de uma queda. Tenta voltar à
    * mesma sessão várias vezes nesse prazo; se não der, entra de novo do jeito normal.
    */
   private async resumeLink() {
     const r = this.resuming;
     if (!r) return;
-    const delays = [250, 750, 1500, 2500, 3500, 4500, 5000, 5000, 5000];
+    const delays = [250, 750, 1500, 2500, 3500, 4500, 5000, 5000, 5000, 5000, 5000, 5000];
     let lastError = '';
     let attempts = 0;
     for (const wait of delays) {
@@ -446,7 +490,7 @@ class OfficeNet {
       } catch (e) {
         lastError = errMsg(e);
         // o servidor não guarda mais esta sessão (reiniciou ou já desistiu): entra de novo na hora
-        if (/invalid or expired|inválid|expirad/i.test(lastError)) break;
+        if (/invalid or expired|inválid|expirad/i.test(lastError) && Date.now() > (r.lenientUntil ?? 0)) break;
       }
     }
     if (this.resuming !== r) return;
@@ -523,7 +567,10 @@ class OfficeNet {
 }
 
 /** Prazo para voltar à mesma sessão (o servidor espera 30 s; a margem cobre o atraso da rede). */
-const RESUME_WINDOW_MS = 26_000;
+const RESUME_WINDOW_MS = 40_000;
+/** Ping da conexão do escritório e quantos sem resposta para dar a conexão por caída. */
+const PING_MS = 5000;
+const PING_MISSES = 3;
 
 /** Relógio parado por mais que isto entre duas batidas de 5 s = o computador dormiu. */
 const SLEEP_GAP_MS = 90_000;

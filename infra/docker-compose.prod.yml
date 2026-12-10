@@ -53,6 +53,12 @@ services:
           tcp_port: 7881
           udp_port: 7882
           use_external_ip: false
+          # Voz primeiro: quando a internet de alguém não dá conta de tudo, o servidor baixa a qualidade
+          # e, em último caso, pausa o vídeo (câmera ou tela) só para essa pessoa, em vez de continuar
+          # mandando vídeo que travaria a voz dela. O áudio nunca é pausado. (Padrão do LiveKit: não pausar.)
+          congestion_control:
+            enabled: true
+            allow_pause: true
         redis:
           address: redis:6379
         keys:

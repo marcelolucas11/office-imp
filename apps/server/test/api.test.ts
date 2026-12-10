@@ -810,6 +810,7 @@ describe('tempo real', () => {
   });
 
   it('queda longa: depois do prazo sai do escritório; ao voltar, o painel mostra quanto tempo ficou fora', async () => {
+    const prazo = RECONNECT.seconds;
     RECONNECT.seconds = 1;
     try {
       b.drop();
@@ -826,8 +827,24 @@ describe('tempo real', () => {
       const s = (await admin.http.get(`/api/offices/${officeId}/analytics/person/${bia.id}`)).json;
       expect(s.sessions[s.sessions.length - 2].endReason).toBe('connection_lost');
     } finally {
-      RECONNECT.seconds = 30;
+      RECONNECT.seconds = prazo;
     }
+  });
+
+  it('voz primeiro: o mesmo app voltando de uma queda reaparece onde estava (mesma call), sem "abriu em outro lugar"', async () => {
+    const spot = openSpot();
+    b.send('teleport', { x: spot.x + 3, y: spot.y });
+    const tp = await b.next('tp', (d) => d.id === bia.id);
+    const t0 = Date.now();
+    // a internet sumiu no meio do caminho: o app larga a conexão velha e entra de novo antes de o
+    // servidor perceber a queda
+    const again = await Rt.join(srv.url, bia.http, slug, { reason: 'reconnect', client: 'web' });
+    expect(again.init.players.find((p: any) => p.id === bia.id)).toMatchObject({ x: tp.x, y: tp.y });
+    b = again;
+    await sleep(150);
+    const r = (await admin.http.get(`/api/offices/${officeId}/net?subject=${bia.id}`)).json;
+    expect(r.events.some((e: any) => e.kind === 'other_session' && e.at >= t0)).toBe(false);
+    expect(r.events.some((e: any) => e.kind === 'ws_rejoin' && e.at >= t0)).toBe(true);
   });
 
   it('abrir em dois lugares derruba a sessão anterior e fica registrado', async () => {
