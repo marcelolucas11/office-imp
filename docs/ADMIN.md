@@ -109,10 +109,11 @@ Dentro do escritório: **⋯ → Mapmaker e Build Tool**.
   cada objeto aparece uma vez só. Escolha e clique no mapa. Interativos: quadro branco, site, TV
   (YouTube), pôster, jogo e placa. Selecione um objeto para editar título, endereço, imagem ou
   texto (o letreiro neon tem o campo "Texto do letreiro"). `R` gira, `Delete` apaga.
-- **Aba "Cor"** — no canto de cima à direita do mapa. Com um objeto selecionado, mostra as cores
-  dele (e, nas mesas de trabalho, o **Setup**: monitor, PC gamer, dois monitores, notebook prata,
-  all-in-one, notebook ou vazio). Sem seleção, vale para o próximo objeto que você colocar daquele
-  tipo. O botão "–" recolhe a aba; "🎨 Cor" abre de novo.
+- **Cor e Setup** — no canto de cima à direita do mapa. Com um objeto selecionado, o painel **Cor**
+  mostra as cores dele; numa mesa de trabalho aparece também, logo abaixo e separado, o painel
+  **Setup**: 29 computadores e telas em grupos (monitores e PCs, notebooks e tablet, gamer e
+  streaming, criativos e retrô) e o "Vazio". Sem seleção, vale para o próximo objeto que você
+  colocar daquele tipo. O botão "–" recolhe os painéis; "🎨 Cor" (ou "🎨 Cor e setup") abre de novo.
 - **Objetos de parede** (quadro de cortiça, relógio, letreiro neon, split, samambaia pendurada e
   jardim vertical) só podem ser colocados na face de uma parede.
 - **Chão e paredes** — pintar, preencher, apagar, marcar os pontos de entrada e mudar o tamanho do
@@ -141,11 +142,13 @@ Em **⋯ → Minha mesa → Decorar**, cada funcionário:
 
 - coloca objetos na própria mesa e em volta dela (objetos de mesa, plantas, quadros), escolhendo a
   cor de cada um na aba "Cor";
-- troca o **modelo da mesa** (entre os do mesmo tamanho: reta, de pé, de vidro, executiva, gamer,
-  bancada), a **cor e o setup**, a **cadeira** (de escritório, gamer, executiva ou banqueta, com a
-  cor) e o **tapete** debaixo da mesa (com a cor, ou sem). Isso não altera o mapa publicado nem a
-  passagem: a escolha vale enquanto a mesa for da pessoa. Uma mesa com a escolha do ocupante
-  aparece com um aviso no Mapmaker;
+- troca, cada um na sua linha: **A sua mesa** (o modelo, entre os do mesmo tamanho: reta, de pé,
+  de vidro, executiva, gamer, bancada; e a cor), o **Setup** (o computador e as telas em cima da
+  mesa: 29 opções em grupos, do monitor simples ao PC gamer, notebook com tablet ao lado, notebook
+  com ultrawide em cima, simulador, streamer, designer, produtor musical, retrô…), a **Cadeira**
+  (de escritório, gamer, executiva ou banqueta, com a cor) e o **Tapete** debaixo da mesa (com a
+  cor, ou sem). Isso não altera o mapa publicado nem a passagem: a escolha vale enquanto a mesa for
+  da pessoa. Uma mesa com a escolha do ocupante aparece com um aviso no Mapmaker;
 - usa **"Deixar o posto"** para liberar a mesa. A mesa volta à cor e ao setup do mapa; os objetos
   colocados continuam nela. O mesmo acontece quando a pessoa é removida ou troca de mesa.
 

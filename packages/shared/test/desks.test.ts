@@ -7,6 +7,7 @@ import {
   DESK_AREA_CAPACITY,
   DESK_DECOR_TYPES,
   DESK_SETUPS,
+  DESK_SETUP_GROUPS,
   DESK_TYPES,
   OBJECT_DEFS,
   OBJECT_GROUPS,
@@ -175,13 +176,23 @@ describe('footprint em L', () => {
 });
 
 describe('setup da mesa', () => {
-  it('os setups da Fase C2, com o monitor como padrão', () => {
-    expect(DESK_SETUPS.map((s) => s.id)).toEqual(['monitor', 'gamer', 'dual', 'laptop_silver', 'aio', 'laptop', 'none']);
+  it('os setups da Fase C2 continuam na frente, na mesma ordem, com o monitor como padrão', () => {
+    expect(DESK_SETUPS.slice(0, 7).map((s) => s.id)).toEqual(['monitor', 'gamer', 'dual', 'laptop_silver', 'aio', 'laptop', 'none']);
     expect(DEFAULT_DESK_SETUP).toBe('monitor');
     for (const s of DESK_SETUPS) {
       expect(s.id).toMatch(/^[a-z0-9_]{1,24}$/);
       expect(s.label.length).toBeGreaterThan(0);
+      expect(DESK_SETUP_GROUPS).toContain(s.group);
     }
+  });
+
+  it('1.15: mais 23 setups, sem id ou nome repetido, e todo grupo tem setup', () => {
+    expect(DESK_SETUPS).toHaveLength(30);
+    expect(new Set(DESK_SETUPS.map((s) => s.id)).size).toBe(30);
+    expect(new Set(DESK_SETUPS.map((s) => s.label)).size).toBe(30);
+    for (const g of DESK_SETUP_GROUPS) expect([g, DESK_SETUPS.some((s) => s.group === g)]).toEqual([g, true]);
+    // os pedidos: PC gamer, notebook com tablet ao lado e notebook com ultrawide em cima
+    for (const id of ['gamer', 'laptop_tablet', 'laptop_ultrawide']) expect(objSetupError({ type: 'desk', setup: id })).toBeNull();
   });
 
   it('toda mesa aceita todos os setups; outros tipos, nenhum', () => {

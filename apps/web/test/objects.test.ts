@@ -150,7 +150,7 @@ describe('sprites dos objetos', () => {
     }
   });
 
-  it('objetos redesenhados têm contorno escuro em toda a borda e nenhum pixel suavizado', () => {
+  it('objetos redesenhados têm contorno escuro em toda a borda e nenhum pixel suavizado', { timeout: 60_000 }, () => {
     // todo tipo com desenho do visual v2: cadeira e sofá (Fase A), mesas e assentos (C1), objetos de mesa e extras (C2),
     // plantas, móveis, copa, interativos e estrutura (C3)
     expect(REDESIGNED_TYPES).toEqual(

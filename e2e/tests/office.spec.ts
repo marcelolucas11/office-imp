@@ -447,12 +447,16 @@ test('Build Tool: a funcionária troca a cor de um objeto e o setup da mesa; “
   await expect.poll(() => game(owner, `${mug}?.color ?? null`)).toBe('black');
   await expect(emp.getByTestId('build-color-current')).toContainText('Preta');
 
-  // a própria mesa: setup e cor por cima do mapa publicado
-  const setup = initial.setup === 'gamer' ? 'aio' : 'gamer';
+  // a própria mesa: setup e cor por cima do mapa publicado. O setup é uma configuração própria
+  // (linha "Setup"), separada do modelo e da cor da mesa (1.15)
+  const setup = initial.setup === 'laptop_ultrawide' ? 'laptop_tablet' : 'laptop_ultrawide';
+  await emp.getByTestId('build-setup-row').click();
+  await expect(emp.getByTestId('build-setup-group-gamer')).toBeVisible();
+  await emp.getByTestId(`build-setup-${setup}`).click();
+  await expect(emp.getByTestId('build-setup-current')).toContainText('Notebook +');
+  await expect(emp.getByTestId('build-setup-row')).toContainText('Notebook +');
   await emp.getByTestId('build-desk').click();
-  await emp.getByTestId('build-color-tab-setup').click();
-  await emp.getByTestId(`build-color-setup-${setup}`).click();
-  await emp.getByTestId('build-color-tab-color').click();
+  await expect(emp.getByTestId('build-setup')).toBeHidden();
   await emp.getByTestId('build-color-color-black').click();
   await expect.poll(() => look(owner)).toEqual({ setup, color: 'black' });
   // o mapa publicado não mudou

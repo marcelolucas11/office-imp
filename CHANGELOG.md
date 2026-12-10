@@ -3,6 +3,46 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.15.0 — 10/12/2026 — Setup vira uma configuração própria e mais 23 setups de mesa
+
+![Minha mesa → Decorar: o Setup numa linha própria, com os grupos](docs/setups-1.15/build-tool-setup.png)
+
+- **O setup agora é uma configuração à parte, não mais uma sub-aba da cor da mesa.** Em **Minha mesa →
+  Decorar (Build Tool)** há uma linha própria, **Setup** ("Computador e telas"), entre **A sua mesa** e
+  **Cadeira**. A linha **A sua mesa** fica só com o **modelo e a cor**. O painel do Setup mostra as opções
+  em grupos (**Monitores e PCs**, **Notebooks e tablet**, **Gamer e streaming**, **Criativos e retrô** e
+  **Sem computador**), cada uma com a miniatura na cor da sua mesa, e tem o botão **Voltar ao setup
+  original da mesa** (só o setup; o modelo, a cor, a cadeira e o tapete ficam como estão).
+- **No Mapmaker, a mesma separação:** com uma mesa selecionada (ou uma mesa da paleta para colocar), o
+  canto do mapa mostra o painel **Cor** e, embaixo, o painel **Setup**.
+![Mapmaker: painel Cor e, separado, o painel Setup](docs/setups-1.15/mapmaker-cor-e-setup.png)
+
+![Os 30 setups de mesa, por grupo](docs/setups-1.15/catalogo-setups.png)
+
+- **Mais 23 setups (de 7 para 30)**, todos animados como os de antes (telas, luzes RGB e LEDs) e parados
+  com "Reduzir animações":
+  - **Monitores e PCs:** monitor ultrawide (painel de métricas), três monitores, monitor + tela vertical
+    (programador), dois monitores empilhados num braço, quatro telas 2×2 (bolsa e gráficos), PC de
+    escritório (gabinete e planilha) e mini PC branco (setup todo branco, com e-mail na tela).
+  - **Notebooks e tablet:** **notebook + tablet ao lado** (o tablet de pé, com uma chamada de vídeo),
+    **notebook + ultrawide em cima**, notebook + dois monitores em cima, notebook + monitor ao lado,
+    notebook no suporte (teclado e mouse soltos), notebook fechado na dock + ultrawide, notebook gamer
+    (teclas RGB) e tablet com teclado e caneta.
+  - **Gamer e streaming:** **PC gamer branco**, **PC gamer + tela vertical** (chat de voz), **PC gamer com
+    tela curva** e gabinete aquário, **simulador** (três telas com a pista contínua e volante) e
+    **streamer** (ring light, webcam, microfone no braço e a live com o chat).
+  - **Criativos e retrô:** designer (mesa digitalizadora com caneta), produtor musical (caixas de estúdio
+    e teclado musical) e computador retrô (monitor de tubo bege).
+- Todos cabem em qualquer mesa de trabalho (reta, grande, em L, de pé, de vidro, executiva, gamer e
+  bancada). Os 7 setups de antes continuam com os mesmos pixels: mesas que já tinham setup não mudam.
+
+### Antes de atualizar
+
+- **Servidor:** o botão **Atualizar servidor** traz tudo (os setups novos também são aceitos e conferidos
+  no servidor).
+- **Apps:** nada a instalar. O app do Mac e do Windows abre a página do servidor, então a interface nova
+  e os setups novos aparecem assim que o servidor for atualizado.
+
 ## 1.14.1 — 09/12/2026 — Painel do ADM não vai mais para o Modo Mini nem perde o que estava sendo preenchido
 
 - **Configurando, o escritório não entra no Modo Mini sozinho.** No app do Mac e do Windows, com o

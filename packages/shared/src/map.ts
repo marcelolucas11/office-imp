@@ -150,22 +150,56 @@ export interface ObjectDef {
   wallOnly?: boolean;
 }
 
+/** Grupo de um setup na escolha da Build Tool e do Mapmaker. */
+export type DeskSetupGroup = 'desktop' | 'laptop' | 'gamer' | 'studio' | 'other';
+/** Grupos na ordem em que aparecem na escolha de setup. */
+export const DESK_SETUP_GROUPS: DeskSetupGroup[] = ['desktop', 'laptop', 'gamer', 'studio', 'other'];
+
 /** Setup de uma mesa de trabalho: o que fica em cima do tampo (visual v2). */
 export interface DeskSetup {
   /** Identificador gravado no mapa (`MapObject.setup`). */
   id: string;
   label: string;
+  /** Grupo na escolha de setup. */
+  group: DeskSetupGroup;
 }
 
-/** Setups disponíveis para qualquer mesa de trabalho. O primeiro é o padrão (mapas antigos, mesa sem `setup`). */
+/**
+ * Setups disponíveis para qualquer mesa de trabalho. O primeiro é o padrão (mapas antigos, mesa sem
+ * `setup`). Os 7 primeiros são os da Fase C2, na ordem de antes; os novos (1.15) vêm depois.
+ */
 export const DESK_SETUPS: DeskSetup[] = [
-  { id: 'monitor', label: 'Monitor' },
-  { id: 'gamer', label: 'PC gamer' },
-  { id: 'dual', label: 'Dois monitores' },
-  { id: 'laptop_silver', label: 'Notebook prata' },
-  { id: 'aio', label: 'All-in-one' },
-  { id: 'laptop', label: 'Notebook' },
-  { id: 'none', label: 'Vazio' },
+  { id: 'monitor', label: 'Monitor', group: 'desktop' },
+  { id: 'gamer', label: 'PC gamer', group: 'gamer' },
+  { id: 'dual', label: 'Dois monitores', group: 'desktop' },
+  { id: 'laptop_silver', label: 'Notebook prata', group: 'laptop' },
+  { id: 'aio', label: 'All-in-one', group: 'desktop' },
+  { id: 'laptop', label: 'Notebook', group: 'laptop' },
+  { id: 'none', label: 'Vazio', group: 'other' },
+  // 1.15: mais 23 setups
+  { id: 'ultrawide', label: 'Monitor ultrawide', group: 'desktop' },
+  { id: 'triple', label: 'Três monitores', group: 'desktop' },
+  { id: 'vertical', label: 'Monitor + tela vertical', group: 'desktop' },
+  { id: 'stacked', label: 'Dois monitores empilhados', group: 'desktop' },
+  { id: 'trader', label: 'Quatro telas (2×2)', group: 'desktop' },
+  { id: 'pc_office', label: 'PC de escritório', group: 'desktop' },
+  { id: 'mini_pc', label: 'Mini PC branco', group: 'desktop' },
+  { id: 'laptop_tablet', label: 'Notebook + tablet ao lado', group: 'laptop' },
+  { id: 'laptop_ultrawide', label: 'Notebook + ultrawide em cima', group: 'laptop' },
+  { id: 'laptop_dual', label: 'Notebook + dois monitores em cima', group: 'laptop' },
+  { id: 'laptop_monitor', label: 'Notebook + monitor ao lado', group: 'laptop' },
+  { id: 'laptop_stand', label: 'Notebook no suporte', group: 'laptop' },
+  { id: 'laptop_dock', label: 'Notebook fechado + ultrawide', group: 'laptop' },
+  { id: 'laptop_gamer', label: 'Notebook gamer', group: 'laptop' },
+  { id: 'tablet', label: 'Tablet com teclado', group: 'laptop' },
+  { id: 'gamer_white', label: 'PC gamer branco', group: 'gamer' },
+  { id: 'gamer_dual', label: 'PC gamer + tela vertical', group: 'gamer' },
+  { id: 'gamer_curved', label: 'PC gamer com tela curva', group: 'gamer' },
+  { id: 'gamer_triple', label: 'Simulador (3 telas e volante)', group: 'gamer' },
+  { id: 'stream', label: 'Streamer (microfone e ring light)', group: 'gamer' },
+  { id: 'designer', label: 'Designer (mesa digitalizadora)', group: 'studio' },
+  { id: 'music', label: 'Produtor musical', group: 'studio' },
+  { id: 'retro', label: 'Computador retrô', group: 'studio' },
 ];
 export const DEFAULT_DESK_SETUP = DESK_SETUPS[0].id;
 
