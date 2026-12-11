@@ -20,7 +20,7 @@ import { CalendarModal, CustomStatusModal, DeskModal, MyDeskModal, ObjectModal, 
 import { AvatarModal } from './AvatarEditor';
 import { RadioDock, RadioModal } from './Radio';
 import { createGame } from './scene';
-import { playSound, primeSounds, setSoundOutput } from './sounds';
+import { playSound, primeSounds, setSoundConfig, setSoundDnd, setSoundOutput } from './sounds';
 import { WavePopups } from './WavePopup';
 import { Emo, EmoText } from '../lib/icons';
 
@@ -103,7 +103,7 @@ function useOfficeBehaviors() {
         e.preventDefault();
         if (e.repeat || g.players[g.meId]?.status === 'DND') return;
         const st = useAv.getState();
-        if (k === MIC_KEY.toLowerCase()) void av.setMic(!st.mic);
+        if (k === MIC_KEY.toLowerCase()) void av.setMic(!st.mic, true);
         else void av.setCam(!st.cam);
         return;
       }
@@ -120,17 +120,32 @@ function useOfficeBehaviors() {
     const offPrime = primeSounds();
     // os sons de aviso tocam na saída de som escolhida nas Configurações
     setSoundOutput(useAv.getState().outId);
-    // som quando alguém começa a compartilhar a tela: você, ou quem já está conversando com você
+    // regras de som do escritório (Painel do ADM → Sons) e "Não incomodar", sempre em dia
+    const syncSounds = (g: ReturnType<typeof useGame.getState>) => {
+      setSoundConfig(g.office?.settings.sounds);
+      setSoundDnd(g.players[g.meId]?.status === 'DND');
+    };
+    syncSounds(useGame.getState());
+    const offGame = useGame.subscribe((g, prev) => {
+      if (g.office !== prev.office || g.players !== prev.players || g.meId !== prev.meId) syncSounds(g);
+      // conexão com o escritório caiu / voltou
+      const down = g.link === 'weak' || g.phase === 'reconnecting';
+      const wasDown = prev.link === 'weak' || prev.phase === 'reconnecting';
+      if (down && !wasDown && prev.phase === 'online') playSound('netDown');
+      if (!down && wasDown && g.phase === 'online') playSound('netBack');
+    });
+    // compartilhamento de tela começou/terminou: o seu, ou de quem já está conversando com você
     // (chegar perto de quem já estava compartilhando não toca)
     const offAv = useAv.subscribe((st, prev) => {
       if (st.outId !== prev.outId) setSoundOutput(st.outId);
-      if (st.screen && !prev.screen) {
-        playSound('screen');
+      if (st.screen !== prev.screen) {
+        playSound(st.screen ? 'screen' : 'screenStop');
         return;
       }
       if (st.peers === prev.peers) return;
       const before = new Map(prev.peers.map((p) => [p.id, p]));
       if (st.peers.some((p) => p.screenOn && before.get(p.id)?.live && !before.get(p.id)?.screenOn)) playSound('screen');
+      else if (st.peers.some((p) => !p.screenOn && p.live && before.get(p.id)?.screenOn)) playSound('screenStop');
     });
     return () => {
       window.removeEventListener('keydown', onKey, true);
@@ -139,6 +154,7 @@ function useOfficeBehaviors() {
       offVisible?.();
       offSound();
       offPrime();
+      offGame();
       offAv();
     };
   }, []);

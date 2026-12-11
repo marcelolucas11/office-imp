@@ -1404,5 +1404,5 @@ export class OfficeRoom extends Room {
 
 export function publicSettings(office: OfficeRow) {
   const s = officeSettings(office.settings);
-  return { awayMinutes: s.awayMinutes, notesRestrictedToAdmins: s.notesRestrictedToAdmins, monitoringNotice: s.monitoringNotice, interactionDistance: s.interactionDistance };
+  return { awayMinutes: s.awayMinutes, notesRestrictedToAdmins: s.notesRestrictedToAdmins, monitoringNotice: s.monitoringNotice, interactionDistance: s.interactionDistance, sounds: s.sounds };
 }

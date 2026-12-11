@@ -3,6 +3,33 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.18.0 — 11/12/2026 — Som ao levantar a mão e sons escolhidos no Painel do ADM
+
+- **Levantar a mão agora toca um som** ("bloop" macio) para quem está na conversa com a pessoa (perto,
+  na mesma sala ou no palco) e para ela mesma.
+- **Nova seção "Sons" no Painel do ADM** (logo abaixo de Escritórios). Para cada aviso: **ligar ou
+  desligar**, escolher o **tipo de som** (15 opções: Sino, Plim, Bloop, Bolha, Ding, Campainha, Subida,
+  Descida, Gravação, Dois toques, Clique, Toc-toc, Marimba, Alerta e Brilho), o **volume** e **ouvir** antes
+  de salvar. Tem também o **volume geral** dos avisos, "Ligar/Desligar todos" por grupo, "Voltar ao
+  padrão" e, com mais de um escritório, "Salvar em todos os escritórios". Vale para todos que estão no
+  escritório **assim que salva**, sem precisar atualizar o app.
+- **Todos os eventos que podem tocar (23):**
+  - *Chamadas e conversa:* mão levantada, mão baixada, alguém entrou na conversa, alguém saiu da conversa,
+    compartilhamento de tela começou, compartilhamento de tela terminou, reação (emoji), desligaram o seu
+    microfone/câmera/tela, ligar/desligar o próprio microfone.
+  - *Avisos para você:* aceno recebido, pedido para seguir, recado ou presente na sua mesa.
+  - *Chat:* mensagem direta, mensagem de quem está perto, mensagem no chat geral (antes eram um som só).
+  - *Escritório:* alguém chegou ao escritório, alguém saiu do escritório, porta abrindo ou fechando perto
+    de você, gravação de notas começou, gravação de notas terminou, aviso de atualização do app, sua
+    conexão caiu, sua conexão voltou.
+- **Padrão de fábrica:** os sons que já existiam continuam iguais (aceno, mensagens, tela, gravação) e
+  passam a tocar também mão levantada, microfone desligado por outra pessoa, pedido para seguir, recado na
+  mesa e aviso de atualização. Os que podem cansar (gente passando, reações, portas, entradas e saídas do
+  escritório, mão baixada, microfone próprio, conexão) começam **desligados** — é só ligar no painel.
+- Em **"Não incomodar"** só tocam os avisos sobre você mesmo (gravação, microfone, conexão e
+  atualização). Cada pessoa continua podendo silenciar todos os sons só para si em Configurações →
+  Escritório.
+
 ## 1.17.0 — 11/12/2026 — Nomes no mapa: sempre, só mesas, só bonecos ou ao passar o mouse
 
 - **Nova opção em Configurações → Escritório → Aparência**, numa faixa só: **Sempre** (nomes dos bonecos e

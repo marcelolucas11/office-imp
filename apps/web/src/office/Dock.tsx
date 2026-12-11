@@ -309,7 +309,7 @@ export function BottomBar() {
     return (
       <div className="absolute inset-x-0 bottom-0 z-40 flex items-center justify-center p-3">
         <div className={DOCK}>
-          <IconButton label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} onClick={() => void av.setMic(!mic)} disabled={dnd}>
+          <IconButton label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} onClick={() => void av.setMic(!mic, true)} disabled={dnd}>
             <Ico name={mic ? 'mic' : 'micOff'} />
           </IconButton>
           <IconButton label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} tone={cam ? 'on' : 'off'} onClick={() => void av.setCam(!cam)} disabled={dnd}>
@@ -391,7 +391,7 @@ export function BottomBar() {
               </>
             }
             tone={mic ? 'on' : 'off'}
-            onClick={() => void av.setMic(!mic)}
+            onClick={() => void av.setMic(!mic, true)}
             disabled={dnd}
             menuLabel={t('bar.micMenu', 'Microfone e som')}
             open={menu === 'mic'}

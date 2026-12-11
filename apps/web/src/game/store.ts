@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { create } from 'zustand';
-import type { AvView, ChatMessage, DeskInfo, DeskItem, MapObject, MusicChannel, OfficeMap, PlayerState } from '@office-imp/shared';
+import type { AvView, ChatMessage, DeskInfo, DeskItem, MapObject, MusicChannel, OfficeMap, PlayerState, SoundSettings } from '@office-imp/shared';
 
 /** `paused`: saiu do escritório porque o computador foi dormir (tampa, suspensão); volta ao acordar. */
 export type Phase = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'paused' | 'kicked' | 'error';
@@ -10,7 +10,7 @@ export interface OfficeInfo {
   slug: string;
   name: string;
   timezone: string;
-  settings: { awayMinutes: number; notesRestrictedToAdmins: boolean; monitoringNotice: string; interactionDistance?: number };
+  settings: { awayMinutes: number; notesRestrictedToAdmins: boolean; monitoringNotice: string; interactionDistance?: number; sounds?: SoundSettings };
 }
 
 /** Abas das Configurações (cada assunto separado). */

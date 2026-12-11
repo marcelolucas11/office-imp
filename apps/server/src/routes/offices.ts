@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
-import { EXPANSION_THRESHOLD, MAX_INTERACTION_DISTANCE, MIN_INTERACTION_DISTANCE, can, canAdminOffice, isValidTimezone, mapDesks, stripDerivedAreas, validateMapShape, type OfficeMap } from '@office-imp/shared';
+import { EXPANSION_THRESHOLD, MAX_INTERACTION_DISTANCE, MIN_INTERACTION_DISTANCE, SOUND_EVENTS, SOUND_STYLES, can, canAdminOffice, isValidTimezone, mapDesks, stripDerivedAreas, soundSettings, validateMapShape, type OfficeMap } from '@office-imp/shared';
 import { expandOffice, generateOffice, reserveBlankWing, toTiled, validateOffice } from '@office-imp/map-engine';
 import { config } from '../config';
 import { db, schema } from '../db';
@@ -15,6 +15,14 @@ import { hub } from '../realtime/hub';
 import { publicSettings } from '../realtime/office-room';
 import { currentMap, desksUsed, getOffice, getOfficeBySlug, listDesks, memberCount, publishMap, uniqueSlug } from '../services/offices';
 import { officesFor } from './auth';
+
+const zVolume = z.number().int().min(0).max(100);
+const zSoundRule = z.object({ on: z.boolean(), sound: z.enum(SOUND_STYLES), volume: zVolume });
+/** Sons de aviso do escritório: pode vir só o que mudou (o resto continua como estava). */
+const zSounds = z.object({
+  master: zVolume.optional(),
+  events: z.object(Object.fromEntries(SOUND_EVENTS.map((e) => [e, zSoundRule.optional()])) as Record<(typeof SOUND_EVENTS)[number], z.ZodOptional<typeof zSoundRule>>).optional(),
+});
 
 const zWizard = z.object({
   name: z.string().trim().min(2).max(60),
@@ -77,6 +85,7 @@ export async function officeRoutes(app: FastifyInstance) {
             notesRecipients: z.array(z.string().trim().email().max(200)).max(30).optional(),
             monitoringNotice: z.string().trim().min(20).max(3000).optional(),
             interactionDistance: z.number().int().min(MIN_INTERACTION_DISTANCE).max(MAX_INTERACTION_DISTANCE).optional(),
+            sounds: zSounds.optional(),
           })
           .optional(),
       }),
@@ -85,13 +94,22 @@ export async function officeRoutes(app: FastifyInstance) {
     const office = await getOffice(id);
     if (body.settings?.monitoringNotice && u.role !== 'OWNER') throw forbidden('Só o Dono pode editar o aviso de monitoramento.');
     if (body.timezone && !isValidTimezone(body.timezone)) throw badRequest('Fuso horário inválido.');
+    let settings: typeof office.settings | null = null;
+    if (body.settings) {
+      const { sounds, ...rest } = body.settings;
+      settings = { ...office.settings, ...rest };
+      if (sounds) {
+        const cur = officeSettings(office.settings).sounds;
+        settings.sounds = soundSettings({ master: sounds.master ?? cur.master, events: { ...cur.events, ...sounds.events } });
+      }
+    }
     await db()
       .update(schema.offices)
       .set({
         ...(body.name ? { name: body.name } : {}),
         ...(body.timezone ? { timezone: body.timezone } : {}),
         ...(body.plannedHeadcount !== undefined ? { plannedHeadcount: body.plannedHeadcount } : {}),
-        ...(body.settings ? { settings: { ...office.settings, ...body.settings } } : {}),
+        ...(settings ? { settings } : {}),
       })
       .where(eq(schema.offices.id, id));
     await audit(u, 'office.update', { officeId: id, meta: { fields: Object.keys(body), settings: body.settings ? Object.keys(body.settings) : undefined } });
