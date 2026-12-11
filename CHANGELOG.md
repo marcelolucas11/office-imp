@@ -3,6 +3,15 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.17.0 — 11/12/2026 — Nomes no mapa: sempre, só mesas, só bonecos ou ao passar o mouse
+
+- **Nova opção em Configurações → Escritório → Aparência**, numa faixa só: **Sempre** (nomes dos bonecos e
+  das mesas à vista), **Mesas** (só o nome das mesas; o dos bonecos aparece ao passar o mouse),
+  **Bonecos** (só o nome dos bonecos; o das mesas aparece ao passar o mouse) e **No mouse** (nenhum nome à
+  vista; aparece o do boneco ou da mesa sob o mouse).
+- O padrão é **Sempre**. A escolha fica salva neste computador, como "Reduzir animações".
+- Junto com o nome do boneco somem e voltam o ponto de status e os ícones ao lado dele.
+
 ## 1.16.0 — 10/12/2026 — Voz primeiro: vídeo e tela cedem antes, a call aguenta as quedas
 
 A regra agora é uma só: **a voz de todos vem antes de tudo**. Se a internet de alguém apertar, o vídeo e a
