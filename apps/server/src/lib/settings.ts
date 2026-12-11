@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { eq } from 'drizzle-orm';
-import { DEFAULT_OFFICE_SETTINGS, type OfficeSettings } from '@office-imp/shared';
+import { DEFAULT_OFFICE_SETTINGS, soundSettings, type OfficeSettings } from '@office-imp/shared';
 import { db, schema } from '../db';
 import { decrypt, encrypt } from './crypto';
 
@@ -77,5 +77,5 @@ export async function setGoogle(g: GoogleSettings | null): Promise<void> {
 }
 
 export function officeSettings(raw: Partial<OfficeSettings> | null | undefined): OfficeSettings {
-  return { ...DEFAULT_OFFICE_SETTINGS, ...(raw ?? {}) };
+  return { ...DEFAULT_OFFICE_SETTINGS, ...(raw ?? {}), sounds: soundSettings(raw?.sounds) };
 }

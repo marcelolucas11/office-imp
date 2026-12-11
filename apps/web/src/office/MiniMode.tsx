@@ -455,7 +455,7 @@ function MiniIcon({ target, size, setSize, max }: { target: Target; size: number
           onDone={() => setMenu(false)}
           extra={
             <div className="mt-1 flex gap-1 px-1">
-              <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={me.status === 'DND'} onClick={() => void av.setMic(!mic)} testId="mini-mic">
+              <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={me.status === 'DND'} onClick={() => void av.setMic(!mic, true)} testId="mini-mic">
                 {mic ? <MicOn /> : <MicOff />}
               </MiniBtn>
               <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} tone={cam ? 'on' : 'off'} disabled={me.status === 'DND'} onClick={() => void av.setCam(!cam)} testId="mini-cam">
@@ -660,7 +660,7 @@ function MiniTiles({ target, tileW, setTileW }: { target: Target; tileW: number;
             <DragDots />
           </span>
         ) : null}
-        <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={dnd} onClick={() => void av.setMic(!mic)} testId="mini-mic">
+        <MiniBtn label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} tone={mic ? 'on' : 'off'} disabled={dnd} onClick={() => void av.setMic(!mic, true)} testId="mini-mic">
           {mic ? <MicOn /> : <MicOff />}
         </MiniBtn>
         <MiniBtn label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} tone={cam ? 'on' : 'off'} disabled={dnd} onClick={() => void av.setCam(!cam)} testId="mini-cam">
