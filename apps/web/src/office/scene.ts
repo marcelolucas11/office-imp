@@ -45,6 +45,7 @@ import { T, drawStatic, hasPeriodWalls, makeCanvas, wallTileAt } from '../game/a
 import { faceOf, wallCanvas, wallKey } from '../game/art/walls';
 import { bus } from '../game/bus';
 import { cameraBounds, exteriorMarginFor, grassStrips } from '../game/camera';
+import { showAvatarNames, showDeskNames, useNameLabels } from '../game/labels';
 import { useMotion } from '../game/motion';
 import { net } from '../game/net';
 import { serverNow, useGame } from '../game/store';
@@ -163,7 +164,11 @@ export class OfficeScene extends Phaser.Scene {
   /** tile → id da porta */
   private doorAt = new Map<number, string>();
   private lastDoorAsk = 0;
-  private deskLabels: Phaser.GameObjects.Text[] = [];
+  /** Nome de cada mesa e a área dela em blocos (para mostrar o nome ao passar o mouse). */
+  private deskLabels: { id: string; label: Phaser.GameObjects.Text; x0: number; y0: number; x1: number; y1: number }[] = [];
+  /** Boneco e mesa sob o mouse (os nomes escondidos aparecem neles). */
+  private hoverAva: string | null = null;
+  private hoverDesk: string | null = null;
   private dim!: Phaser.GameObjects.Graphics;
   private areaLine!: Phaser.GameObjects.Graphics;
   private zone!: Phaser.GameObjects.Graphics;
@@ -230,6 +235,7 @@ export class OfficeScene extends Phaser.Scene {
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => this.zoom(dy > 0 ? -1 : 1));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onPointer(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onPointerMove(p));
+    this.input.on('gameout', () => this.setHover(null, null));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
     this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.onPointerUp(p));
 
@@ -274,6 +280,7 @@ export class OfficeScene extends Phaser.Scene {
     // conferência visual e testes: window.__oi.bus.emit('period', 'night'); null volta ao automático
     on('period', (p: DayPeriod | null) => forcePeriod(p));
     on('period:check', () => this.checkPeriod());
+    this.offs.push(useNameLabels.subscribe(() => this.applyLabels()));
     this.offs.push(
       useGame.subscribe((s, prev) => {
         if (s.buildMode !== prev.buildMode || s.deskEdit !== prev.deskEdit || s.deskSel !== prev.deskSel) {
@@ -580,17 +587,62 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private refreshDeskLabels() {
-    for (const l of this.deskLabels) l.destroy();
+    for (const l of this.deskLabels) l.label.destroy();
     this.deskLabels = [];
     if (!this.map) return;
     const desks = useGame.getState().desks;
     for (const d of mapDesks(this.map)) {
       const info = desks.find((x) => x.id === d.id);
       if (!info?.userName) continue;
-      const { w } = objSize(d);
-      const label = this.text((d.x + w / 2) * T, (d.y - objectTall(d.type)) * T + 8, info.userName, info.online ? '#e6d2a0' : '#77778a', 9).setDepth(D_LABEL - 1);
-      this.deskLabels.push(label);
+      const { w, h } = objSize(d);
+      const tall = objectTall(d.type);
+      const label = this.text((d.x + w / 2) * T, (d.y - tall) * T + 8, info.userName, info.online ? '#e6d2a0' : '#77778a', 9).setDepth(D_LABEL - 1);
+      this.deskLabels.push({ id: d.id, label, x0: d.x, y0: d.y - tall, x1: d.x + w - 1, y1: d.y + h - 1 });
     }
+    this.applyLabels();
+  }
+
+  /** Mostra ou esconde os nomes conforme "Nomes no mapa" e o que está sob o mouse. */
+  private applyLabels() {
+    const mode = useNameLabels.getState().mode;
+    const avas = showAvatarNames(mode);
+    const desks = showDeskNames(mode);
+    for (const a of this.avas.values()) {
+      const v = avas || a.id === this.hoverAva;
+      if (a.label.visible === v) continue;
+      a.label.setVisible(v);
+      a.dot.setVisible(v);
+      for (const b of a.badges) b.setVisible(v);
+    }
+    for (const d of this.deskLabels) d.label.setVisible(desks || d.id === this.hoverDesk);
+  }
+
+  private setHover(ava: string | null, desk: string | null) {
+    if (ava === this.hoverAva && desk === this.hoverDesk) return;
+    this.hoverAva = ava;
+    this.hoverDesk = desk;
+    this.applyLabels();
+  }
+
+  /** Qual boneco e qual mesa estão sob o mouse (só quando há nome escondido). */
+  private updateHover(p: Phaser.Input.Pointer) {
+    if (useNameLabels.getState().mode === 'all' || !this.onCanvas(p)) {
+      this.setHover(null, null);
+      return;
+    }
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    let ava: string | null = null;
+    let top = -Infinity;
+    for (const a of this.avas.values()) {
+      if (a.sprite.depth > top && a.sprite.getBounds().contains(wp.x, wp.y)) {
+        ava = a.id;
+        top = a.sprite.depth;
+      }
+    }
+    const tx = Math.floor(wp.x / T);
+    const ty = Math.floor(wp.y / T);
+    const desk = this.deskLabels.find((d) => tx >= d.x0 && tx <= d.x1 && ty >= d.y0 && ty <= d.y1)?.id ?? null;
+    this.setHover(ava, desk);
   }
 
   /**
@@ -707,6 +759,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** Editando a mesa: arrasta a decoração pelos blocos (prévia dourada; vermelha onde não pode). */
   private onPointerMove(p: Phaser.Input.Pointer) {
+    this.updateHover(p);
     const g = useGame.getState();
     if (!g.deskEdit || g.buildMode) {
       if (this.hoverCursor) this.setCursor('');
@@ -823,6 +876,7 @@ export class OfficeScene extends Phaser.Scene {
     for (const b of a.badges) b.destroy();
     a.emote?.destroy();
     this.avas.delete(id);
+    if (this.hoverAva === id) this.hoverAva = null;
   }
 
   private applyLook(a: Ava, p: PlayerState) {
@@ -835,6 +889,10 @@ export class OfficeScene extends Phaser.Scene {
     }
     a.dot.setFillStyle(Phaser.Display.Color.HexStringToColor(STATUS_COLOR[p.away ? 'AWAY' : p.status]).color);
     a.sprite.setAlpha(p.away ? 0.6 : 1);
+    const v = showAvatarNames(useNameLabels.getState().mode) || a.id === this.hoverAva;
+    a.label.setVisible(v);
+    a.dot.setVisible(v);
+    for (const b of a.badges) b.setVisible(v);
   }
 
   private place(a: Ava) {

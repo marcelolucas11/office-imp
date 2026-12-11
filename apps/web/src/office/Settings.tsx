@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DEFAULT_INTERACTION_DISTANCE, MAX_INTERACTION_DISTANCE, MIN_INTERACTION_DISTANCE, ROLE_LABEL } from '@office-imp/shared';
-import { Button, Modal, Range, Select, Toggle, cx } from '@office-imp/ui';
+import { Button, Modal, Range, Segmented, Select, Toggle, cx } from '@office-imp/ui';
+import { setNameLabels, useNameLabels, type NameLabels } from '../game/labels';
 import { setReduceMotion, useMotion } from '../game/motion';
 import { net } from '../game/net';
 import { useGame, type SettingsTab } from '../game/store';
@@ -189,6 +190,28 @@ function Shortcut({ keys, label }: { keys: string[]; label: string }) {
   );
 }
 
+/** Faixa única: quando os nomes dos bonecos e das mesas aparecem no mapa. */
+function NameLabelsStrip() {
+  const mode = useNameLabels((s) => s.mode);
+  return (
+    <div className="flex items-center justify-between gap-3" data-testid="name-labels">
+      <span className="text-[13px] text-stone-200">{t('settings.names', 'Nomes no mapa')}</span>
+      <Segmented<NameLabels>
+        label={t('settings.names', 'Nomes no mapa')}
+        value={mode}
+        testid="name-labels-mode"
+        onChange={setNameLabels}
+        options={[
+          { id: 'all', label: t('settings.namesAll', 'Sempre'), title: t('settings.namesAllTip', 'Nomes dos bonecos e das mesas sempre à vista') },
+          { id: 'desks', label: t('settings.namesDesks', 'Mesas'), title: t('settings.namesDesksTip', 'Só o nome das mesas; o dos bonecos aparece ao passar o mouse') },
+          { id: 'avatars', label: t('settings.namesAvatars', 'Bonecos'), title: t('settings.namesAvatarsTip', 'Só o nome dos bonecos; o das mesas aparece ao passar o mouse') },
+          { id: 'hover', label: t('settings.namesHover', 'No mouse'), title: t('settings.namesHoverTip', 'Os nomes só aparecem ao passar o mouse') },
+        ]}
+      />
+    </div>
+  );
+}
+
 function OfficeTab() {
   const motion = useMotion();
   const sounds = useSounds((s) => s.on);
@@ -200,6 +223,7 @@ function OfficeTab() {
   return (
     <div className="space-y-5">
       <Section title={t('settings.look', 'Aparência')}>
+        <NameLabelsStrip />
         <div className="space-y-1" data-testid="reduce-motion">
           <Toggle checked={motion.reduce} onChange={setReduceMotion} label={t('settings.reduceMotionShort', 'Reduzir animações do cenário')} hint={t('settings.reduceMotionHint', 'Telas, luzes, vapor, peixes, árvores e nuvens ficam parados.')} />
           {!motion.explicit ? <p className="pl-12 text-[11px] text-muted">{t('settings.reduceMotionSystem', 'Seguindo a opção “reduzir movimento” do sistema até você escolher aqui.')}</p> : null}
