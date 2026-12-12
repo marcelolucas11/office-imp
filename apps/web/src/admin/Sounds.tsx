@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Painel do ADM → Sons: o que toca no escritório, com que som e em que volume.
 import { useEffect, useState } from 'react';
-import { DEFAULT_SOUND_SETTINGS, SOUND_EVENTS, SOUND_STYLES, soundSettings, type OfficeSettings, type SoundEvent, type SoundRule, type SoundSettings, type SoundStyle } from '@office-imp/shared';
+import { DEFAULT_SOUND_SETTINGS, SOUND_EVENTS, soundSettings, type OfficeSettings, type SoundEvent, type SoundRule, type SoundSettings, type SoundStyle } from '@office-imp/shared';
 import { Badge, Button, Card, Range, Select, Toggle, cx } from '@office-imp/ui';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { Emo } from '../lib/icons';
 import { useSession } from '../lib/session';
+import { STYLE_GROUP_IDS } from '../office/sound-styles';
 import { previewSound } from '../office/sounds';
 import { Loadable, OfficeSelect, Page, act, useLoad, useOfficeChoice } from './util';
 
@@ -79,7 +80,52 @@ const STYLE_LABEL: Record<SoundStyle, () => string> = {
   marimba: () => t('snd.sMarimba', 'Marimba'),
   alerta: () => t('snd.sAlerta', 'Alerta (3 bipes)'),
   brilho: () => t('snd.sBrilho', 'Brilho'),
+  balcao: () => t('snd.sBalcao', 'Sino de balcão'),
+  elevador: () => t('snd.sElevador', 'Elevador'),
+  triangulo: () => t('snd.sTriangulo', 'Triângulo'),
+  ventos: () => t('snd.sVentos', 'Sinos de vento'),
+  gongo: () => t('snd.sGongo', 'Gongo'),
+  agogo: () => t('snd.sAgogo', 'Agogô'),
+  xilofone: () => t('snd.sXilofone', 'Xilofone'),
+  piano: () => t('snd.sPiano', 'Piano'),
+  harpa: () => t('snd.sHarpa', 'Harpa'),
+  kalimba: () => t('snd.sKalimba', 'Kalimba'),
+  vibrafone: () => t('snd.sVibrafone', 'Vibrafone'),
+  caixinha: () => t('snd.sCaixinha', 'Caixinha de música'),
+  acorde: () => t('snd.sAcorde', 'Acorde suave'),
+  sucesso: () => t('snd.sSucesso', 'Sucesso'),
+  fanfarra: () => t('snd.sFanfarra', 'Fanfarra'),
+  pop: () => t('snd.sPop', 'Pop'),
+  blip: () => t('snd.sBlip', 'Blip'),
+  bipe: () => t('snd.sBipe', 'Bipe'),
+  notificacao: () => t('snd.sNotificacao', 'Notificação'),
+  pergunta: () => t('snd.sPergunta', 'Pergunta'),
+  erro: () => t('snd.sErro', 'Erro'),
+  digital: () => t('snd.sDigital', 'Digital'),
+  sonar: () => t('snd.sSonar', 'Sonar'),
+  swoosh: () => t('snd.sSwoosh', 'Swoosh'),
+  palmas: () => t('snd.sPalmas', 'Palmas'),
+  estalo: () => t('snd.sEstalo', 'Estalo de dedos'),
+  tambor: () => t('snd.sTambor', 'Tambor'),
+  chocalho: () => t('snd.sChocalho', 'Chocalho'),
+  gota: () => t('snd.sGota', "Gota d'água"),
+  passaro: () => t('snd.sPassaro', 'Passarinho'),
+  grilo: () => t('snd.sGrilo', 'Grilo'),
+  varinha: () => t('snd.sVarinha', 'Varinha mágica'),
+  laser: () => t('snd.sLaser', 'Laser'),
+  moeda: () => t('snd.sMoeda', 'Moeda'),
+  assobio: () => t('snd.sAssobio', 'Assobio'),
+  boing: () => t('snd.sBoing', 'Boing (mola)'),
 };
+
+/** Os tipos de som agrupados na lista. */
+const STYLE_GROUPS: { label: () => string; styles: readonly SoundStyle[] }[] = [
+  { label: () => t('snd.tBells', 'Sinos e campainhas'), styles: STYLE_GROUP_IDS.bells },
+  { label: () => t('snd.tMusic', 'Musicais'), styles: STYLE_GROUP_IDS.music },
+  { label: () => t('snd.tUi', 'Avisos de interface'), styles: STYLE_GROUP_IDS.ui },
+  { label: () => t('snd.tPerc', 'Percussão'), styles: STYLE_GROUP_IDS.perc },
+  { label: () => t('snd.tFun', 'Natureza e divertidos'), styles: STYLE_GROUP_IDS.fun },
+];
 
 const same = (a: SoundSettings, b: SoundSettings) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -117,10 +163,14 @@ function Row({ item, rule, master, onChange }: { item: Item; rule: SoundRule; ma
           previewSound(sound, rule.volume, master);
         }}
       >
-        {SOUND_STYLES.map((s) => (
-          <option key={s} value={s}>
-            {STYLE_LABEL[s]()}
-          </option>
+        {STYLE_GROUPS.map((g) => (
+          <optgroup key={g.styles[0]} label={g.label()}>
+            {g.styles.map((s) => (
+              <option key={s} value={s}>
+                {STYLE_LABEL[s]()}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </Select>
       <Volume value={rule.volume} disabled={!rule.on} onChange={(volume) => onChange({ ...rule, volume })} label={t('snd.volumeOf', 'Volume: {{name}}', { name: item.label() })} testid={`snd-vol-${item.id}`} />
@@ -161,7 +211,7 @@ function Editor({ officeId, saved, onSaved }: { officeId: string; saved: SoundSe
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-semibold">{t('snd.master', 'Volume geral dos avisos')}</h2>
-            <p className="text-xs text-muted">{t('snd.masterHint', 'Aumenta ou diminui todos os sons de uma vez, sem mexer no volume de cada aviso.')}</p>
+            <p className="text-xs text-muted">{t('snd.masterHint2', 'Aumenta ou diminui todos os sons de uma vez, sem mexer no volume de cada aviso. 25% é o volume da versão anterior; em 100% os avisos ficam 4× mais altos.')}</p>
           </div>
           <Badge color={onCount ? 'green' : 'gray'}>{t('snd.count', '{{n}} de {{total}} avisos ligados', { n: onCount, total: SOUND_EVENTS.length })}</Badge>
         </div>

@@ -3,7 +3,8 @@
 // volume é a administração que escolhe por escritório (Painel do ADM → Sons); cada pessoa ainda pode
 // silenciar tudo só para si (Configurações → Escritório). Tocam na saída de som escolhida.
 import { create } from 'zustand';
-import { DEFAULT_SOUND_SETTINGS, soundSettings, type SoundEvent, type SoundSettings, type SoundStyle } from '@office-imp/shared';
+import { DEFAULT_SOUND_SETTINGS, SOUND_MASTER_BOOST, soundSettings, type SoundEvent, type SoundSettings, type SoundStyle } from '@office-imp/shared';
+import { ringOn } from './sound-styles';
 
 const SOUNDS_KEY = 'oi-sounds';
 
@@ -115,9 +116,12 @@ export function primeSounds(): () => void {
   return off;
 }
 
-/** Volume 0–100 do evento × volume geral 0–100 → ganho. Em 60% fica no nível dos sons antigos. */
+/**
+ * Volume 0–100 do evento × volume geral 0–100 → ganho. Com o geral em 25% (padrão) e o evento em 60%
+ * fica no nível dos sons da 1.18; o geral em 100% deixa tudo 4× mais alto.
+ */
 export function soundGain(volume: number, master: number): number {
-  return (Math.max(0, Math.min(100, volume)) / 100) * (Math.max(0, Math.min(100, master)) / 100) * 1.7;
+  return (Math.max(0, Math.min(100, volume)) / 100) * (Math.max(0, Math.min(100, master)) / 100) * 1.7 * SOUND_MASTER_BOOST;
 }
 
 /** O que tocaria agora para este evento (null = nada), já com as regras do escritório e a pessoa. */
@@ -143,7 +147,7 @@ export function playSound(event: SoundEvent) {
 }
 
 /** Toca um tipo de som num volume, sem olhar as regras (botão "Testar" do Painel do ADM). */
-export function previewSound(sound: SoundStyle, volume: number, master = 100) {
+export function previewSound(sound: SoundStyle, volume: number, master = DEFAULT_SOUND_SETTINGS.master) {
   const gain = soundGain(volume, master);
   if (gain > 0) start(sound, gain);
 }
@@ -156,107 +160,8 @@ function start(sound: SoundStyle, gain: number) {
   sleepSoon();
 }
 
-/** Uma nota com um harmônico suave (soa menos "bip" que a onda pura). */
-function note(c: AudioContext, freq: number, at: number, dur: number, gain: number, type: OscillatorType = 'sine', glideTo?: number) {
-  const t0 = c.currentTime + at;
-  const g = c.createGain();
-  g.gain.setValueAtTime(0, t0);
-  g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  g.connect(c.destination);
-  for (const [mult, level] of [
-    [1, 1],
-    [2, 0.18],
-  ] as const) {
-    const osc = c.createOscillator();
-    const lg = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq * mult, t0);
-    if (glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo * mult, t0 + dur * 0.7);
-    lg.gain.value = level;
-    osc.connect(lg).connect(g);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.03);
-  }
-}
-
-/** Cada tipo de som, no nível de referência (k = 1 é o volume dos sons antigos). */
-const STYLES: Record<SoundStyle, (c: AudioContext, k: number) => void> = {
-  // três notas subindo, alegre e fácil de reconhecer
-  sino: (c, k) => {
-    note(c, 659.25, 0, 0.2, 0.085 * k);
-    note(c, 880, 0.11, 0.2, 0.085 * k);
-    note(c, 1108.73, 0.22, 0.42, 0.075 * k);
-  },
-  // um "plim" curto e baixo
-  plim: (c, k) => {
-    note(c, 987.77, 0, 0.1, 0.05 * k);
-    note(c, 1318.51, 0.07, 0.16, 0.045 * k);
-  },
-  // "bu-blim" macio subindo (mão levantada)
-  bloop: (c, k) => {
-    note(c, 440, 0, 0.17, 0.08 * k, 'sine', 660);
-    note(c, 880, 0.13, 0.32, 0.065 * k);
-  },
-  // bolha estourando: subida rápida
-  bolha: (c, k) => note(c, 520, 0, 0.13, 0.075 * k, 'sine', 1150),
-  // um sino só, que soa por mais tempo
-  ding: (c, k) => {
-    note(c, 1046.5, 0, 0.85, 0.07 * k);
-    note(c, 2637, 0, 0.35, 0.012 * k);
-  },
-  // "dim-dom" de campainha
-  campainha: (c, k) => {
-    note(c, 659.25, 0, 0.5, 0.08 * k);
-    note(c, 523.25, 0.3, 0.7, 0.08 * k);
-  },
-  // subida rápida e um brilho no fim
-  subida: (c, k) => {
-    note(c, 392, 0, 0.26, 0.06 * k, 'sine', 784);
-    note(c, 1174.66, 0.2, 0.24, 0.04 * k);
-  },
-  // dois toques descendo, mais baixos
-  descida: (c, k) => {
-    note(c, 1046.5, 0, 0.12, 0.05 * k, 'triangle');
-    note(c, 784, 0.15, 0.2, 0.05 * k, 'triangle');
-  },
-  // dois toques e um mais alto (bem diferente dos outros)
-  gravacao: (c, k) => {
-    note(c, 784, 0, 0.11, 0.07 * k, 'triangle');
-    note(c, 784, 0.16, 0.11, 0.07 * k, 'triangle');
-    note(c, 1046.5, 0.32, 0.26, 0.07 * k, 'triangle');
-  },
-  // dois toques iguais
-  toques: (c, k) => {
-    note(c, 880, 0, 0.1, 0.07 * k, 'triangle');
-    note(c, 880, 0.14, 0.15, 0.07 * k, 'triangle');
-  },
-  // clique curtinho
-  clique: (c, k) => note(c, 1760, 0, 0.045, 0.06 * k, 'triangle'),
-  // "toc-toc" grave, como bater na porta
-  toc: (c, k) => {
-    note(c, 190, 0, 0.09, 0.15 * k, 'sine', 120);
-    note(c, 190, 0.16, 0.09, 0.15 * k, 'sine', 120);
-  },
-  // madeira: duas notas secas
-  marimba: (c, k) => {
-    note(c, 587.33, 0, 0.18, 0.08 * k, 'triangle');
-    note(c, 880, 0.1, 0.26, 0.08 * k, 'triangle');
-  },
-  // três bipes rápidos para chamar a atenção
-  alerta: (c, k) => {
-    for (let i = 0; i < 3; i++) note(c, 1174.66, i * 0.12, 0.09, 0.065 * k, 'triangle');
-  },
-  // arpejo agudo e rápido
-  brilho: (c, k) => {
-    [1318.51, 1567.98, 2093, 2637].forEach((f, i) => note(c, f, i * 0.06, 0.22, 0.04 * k));
-  },
-};
-
 function ring(c: AudioContext, sound: SoundStyle, k: number) {
-  try {
-    (STYLES[sound] ?? STYLES.plim)(c, k);
-  } catch {}
+  ringOn(c, sound, k);
 }
 
 /** Toca um som curto na saída escolhida (botão "Testar" das Configurações de áudio). */

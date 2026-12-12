@@ -625,21 +625,21 @@ test('Painel do ADM → Sons: o som escolhido vale na hora, e levantar a mão to
   for (const id of ['hand', 'wave', 'msgDm', 'screen', 'rec', 'join', 'door', 'netBack']) await expect(panel.getByTestId(`snd-row-${id}`)).toBeVisible();
   await expect(panel.getByTestId('snd-state')).toHaveText('Tudo salvo');
   if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/adm-sons-topo.png` });
-  await panel.getByTestId('snd-style-hand').selectOption('ding');
+  await panel.getByTestId('snd-style-hand').selectOption('palmas');
   await panel.getByTestId('snd-on-msgAll').getByRole('switch').click();
   await expect(panel.getByTestId('snd-state')).toHaveText('Alterações não salvas');
   if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/adm-sons.png` });
   await panel.getByTestId('snd-save').click();
   await expect(panel.getByTestId('snd-state')).toHaveText('Tudo salvo');
   // chega na hora para quem está no escritório
-  await expect.poll(() => game(emp, 'g.office.settings.sounds.events.hand.sound')).toBe('ding');
+  await expect.poll(() => game(emp, 'g.office.settings.sounds.events.hand.sound')).toBe('palmas');
   await panel.getByTestId('admin-close').click();
 
   // levantar a mão toca para quem levantou e para quem está na conversa
   for (const p of [owner, emp]) await p.evaluate(() => ((window as any).__oiSoundLog = []));
   await emp.getByTestId('btn-hand').click();
-  await expect.poll(() => owner.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:ding');
-  await expect.poll(() => emp.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:ding');
+  await expect.poll(() => owner.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:palmas');
+  await expect.poll(() => emp.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:palmas');
   await emp.getByTestId('btn-hand').click();
   await expect.poll(() => game(owner, `g.players['${empId}'].hand`)).toBe(false);
   // chat geral desligado não toca; mensagem direta continua tocando

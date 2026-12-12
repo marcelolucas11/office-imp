@@ -186,3 +186,19 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
 - **Toggle pessoal continua:** cada pessoa ainda silencia tudo só para si (Configurações → Escritório).
 - Teste de ponta a ponta lê os sons tocados por `window.__oiSoundLog` (só existe se o teste criar).
 
+## Volume e variedade dos sons 1.19.0 (12/12/2026)
+
+- **Escala do volume com versão** (`SoundSettings.v`, `SOUND_SETTINGS_VERSION = 2`): o ganho passou a ser
+  `volume × geral × 1,7 × 4`, e o padrão do geral caiu de 100 para 25, então o padrão soa igual à 1.18.
+  O normalizador divide por 4 o geral salvo sem versão (escala 1.18); o servidor sempre grava com `v: 2`.
+- **Síntese em `office/sound-styles.ts`** (só Web Audio, sem estado): sinos com parciais inarmônicas,
+  cordas pinçadas, ruído filtrado com buffer fixo (palmas, estalo, chocalho, swoosh), vibrato e tremolo
+  por LFO. Funciona em `OfflineAudioContext`, o que permitiu medir cada som fora da tela.
+- **Níveis medidos, não no ouvido:** cada tipo foi renderizado em k = 1, passou por ponderação K (prateleira
+  +4 dB acima de 1,7 kHz e passa-alta de 38 Hz) e teve o maior volume em janela de 150 ms comparado com o
+  "Sino". O fator fica em `LEVEL`, limitado para o pico não passar de 0,15 em k = 1. A diferença entre o
+  mais baixo e o mais alto caiu de ~15 dB para ~5 dB.
+- **Limitador suave** (`WaveShaper` com curva linear até 0,6 e `tanh` até 0,98, oversample 2×) em vez de
+  `DynamicsCompressor`: o compressor do navegador aplica ganho de compensação automático e mudaria o
+  volume dos sons baixos também.
+

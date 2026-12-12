@@ -35,9 +35,74 @@ export const SOUND_EVENTS = [
 ] as const;
 export type SoundEvent = (typeof SOUND_EVENTS)[number];
 
-/** Tipos de som (todos gerados por código no app, sem arquivos de áudio). */
-export const SOUND_STYLES = ['sino', 'plim', 'bloop', 'bolha', 'ding', 'campainha', 'subida', 'descida', 'gravacao', 'toques', 'clique', 'toc', 'marimba', 'alerta', 'brilho'] as const;
+/** Tipos de som (todos gerados por código no app, sem arquivos de áudio). Os 15 primeiros são da 1.18. */
+export const SOUND_STYLES = [
+  'sino',
+  'plim',
+  'bloop',
+  'bolha',
+  'ding',
+  'campainha',
+  'subida',
+  'descida',
+  'gravacao',
+  'toques',
+  'clique',
+  'toc',
+  'marimba',
+  'alerta',
+  'brilho',
+  // sinos e campainhas
+  'balcao',
+  'elevador',
+  'triangulo',
+  'ventos',
+  'gongo',
+  'agogo',
+  // musicais
+  'xilofone',
+  'piano',
+  'harpa',
+  'kalimba',
+  'vibrafone',
+  'caixinha',
+  'acorde',
+  'sucesso',
+  'fanfarra',
+  // interface
+  'pop',
+  'blip',
+  'bipe',
+  'notificacao',
+  'pergunta',
+  'erro',
+  'digital',
+  'sonar',
+  'swoosh',
+  // percussão
+  'palmas',
+  'estalo',
+  'tambor',
+  'chocalho',
+  // natureza e divertidos
+  'gota',
+  'passaro',
+  'grilo',
+  'varinha',
+  'laser',
+  'moeda',
+  'assobio',
+  'boing',
+] as const;
 export type SoundStyle = (typeof SOUND_STYLES)[number];
+
+/**
+ * Versão da escala de volume. Na 1 (1.18) o volume geral ia até o nível dos sons antigos; na 2 (1.19)
+ * esse nível passou a ser 25% e 100% fica 4× mais alto. Configuração salva sem versão é da escala 1.
+ */
+export const SOUND_SETTINGS_VERSION = 2;
+/** Quanto o volume geral em 100% amplifica em relação ao nível antigo (que agora é 25%). */
+export const SOUND_MASTER_BOOST = 4;
 
 export interface SoundRule {
   /** Desligado: o evento não toca nada. */
@@ -48,7 +113,9 @@ export interface SoundRule {
 }
 
 export interface SoundSettings {
-  /** Volume geral dos avisos, 0 a 100 (multiplica o volume de cada evento). */
+  /** Escala do volume (ver SOUND_SETTINGS_VERSION). */
+  v: number;
+  /** Volume geral dos avisos, 0 a 100 (25 = nível antigo; 100 = 4× mais alto). Multiplica o de cada evento. */
   master: number;
   events: Record<SoundEvent, SoundRule>;
 }
@@ -61,7 +128,8 @@ const r = (on: boolean, sound: SoundStyle, volume: number): SoundRule => ({ on, 
  * começam desligados para a administração ligar se quiser.
  */
 export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
-  master: 100,
+  v: SOUND_SETTINGS_VERSION,
+  master: 100 / SOUND_MASTER_BOOST,
   events: {
     hand: r(true, 'bloop', 70),
     handDown: r(false, 'descida', 45),
@@ -96,7 +164,10 @@ function vol(v: unknown, fallback: number): number {
 
 /** Completa e corrige o que veio do banco (eventos novos ganham o padrão; valores fora da faixa são ajustados). */
 export function soundSettings(raw: unknown): SoundSettings {
-  const src = (raw && typeof raw === 'object' ? raw : {}) as { master?: unknown; events?: Record<string, unknown> };
+  const src = (raw && typeof raw === 'object' ? raw : {}) as { v?: unknown; master?: unknown; events?: Record<string, unknown> };
+  // salvo na escala antiga (1.18): o mesmo volume de antes vira 1/4 na escala nova
+  const legacy = src.v !== SOUND_SETTINGS_VERSION;
+  const master = typeof src.master === 'number' && legacy ? src.master / SOUND_MASTER_BOOST : src.master;
   const events = {} as Record<SoundEvent, SoundRule>;
   for (const e of SOUND_EVENTS) {
     const d = DEFAULT_SOUND_SETTINGS.events[e];
@@ -107,5 +178,5 @@ export function soundSettings(raw: unknown): SoundSettings {
       volume: vol(x?.volume, d.volume),
     };
   }
-  return { master: vol(src.master, DEFAULT_SOUND_SETTINGS.master), events };
+  return { v: SOUND_SETTINGS_VERSION, master: vol(master, DEFAULT_SOUND_SETTINGS.master), events };
 }
