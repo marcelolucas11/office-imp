@@ -282,6 +282,35 @@ describe('tempo real', () => {
     await a.next('av', (d) => d.peers.length === 1);
   });
 
+  it('sons de aviso: a administração escolhe por escritório e chega na hora para quem está nele', async () => {
+    // de fábrica: mão levantada toca, gente passando não
+    const before = (await owner.http.get(`/api/offices/${officeId}/admin`)).json.settings.sounds;
+    expect(before.events.hand).toMatchObject({ on: true });
+    expect(before.events.join.on).toBe(false);
+    // funcionária não muda
+    expect((await ana.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { master: 10 } } })).status).toBe(403);
+    // som que não existe e volume fora da faixa são recusados
+    expect((await owner.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { events: { hand: { on: true, sound: 'buzina', volume: 50 } } } } })).status).toBe(400);
+    expect((await owner.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { master: 140 } } })).status).toBe(400);
+    a.clear();
+    const res = await owner.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { master: 80, events: { hand: { on: true, sound: 'ding', volume: 90 }, join: { on: true, sound: 'bolha', volume: 30 } } } } });
+    expect(res.status).toBe(200);
+    const live = await a.next('office', (d) => d.settings?.sounds?.master === 80);
+    expect(live.settings.sounds.events.hand).toEqual({ on: true, sound: 'ding', volume: 90 });
+    expect(live.settings.sounds.events.join).toEqual({ on: true, sound: 'bolha', volume: 30 });
+    // mandar só um evento não apaga os outros
+    expect((await owner.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { events: { wave: { on: false, sound: 'sino', volume: 70 } } } } })).status).toBe(200);
+    const after = (await owner.http.get(`/api/offices/${officeId}/admin`)).json.settings.sounds;
+    expect(after.master).toBe(80);
+    expect(after.events.hand.sound).toBe('ding');
+    expect(after.events.wave.on).toBe(false);
+    expect(after.events.msgDm).toEqual(before.events.msgDm);
+    // outras configurações continuam intactas
+    expect((await owner.http.get(`/api/offices/${officeId}/admin`)).json.settings.interactionDistance).toBe(2);
+    // volta ao padrão para não afetar os outros testes
+    await owner.http.patch(`/api/offices/${officeId}`, { settings: { sounds: before } });
+  });
+
   it('portas: fechadas bloqueiam; X abre e fecha para todos; não fecha com alguém na porta', async () => {
     const grid = buildCollision(map);
     const free = (x: number, y: number) => x >= 0 && y >= 0 && x < map.width && y < map.height && grid[y * map.width + x] === 0;

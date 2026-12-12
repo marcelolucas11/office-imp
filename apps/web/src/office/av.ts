@@ -707,7 +707,9 @@ class AvManager {
     return true;
   }
 
-  async setMic(on: boolean) {
+  /** `byUser`: a própria pessoa clicou/apertou o atalho (toca o som de microfone, se a administração ligou). */
+  async setMic(on: boolean, byUser = false) {
+    if (byUser && on !== this.want.mic) bus.emit('sound', 'micToggle');
     this.want.mic = on;
     if (!this.main) {
       if (on) this.notConnected();

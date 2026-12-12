@@ -3,6 +3,7 @@ import type { Role } from './permissions';
 import type { DeskLook, Dir } from './map';
 import { DEFAULT_INTERACTION_DISTANCE } from './constants';
 import type { AvatarConfig } from './avatar';
+import { DEFAULT_SOUND_SETTINGS, type SoundSettings } from './sounds';
 
 export type Status = 'AVAILABLE' | 'BUSY' | 'DND';
 export type TrackedStatus = Status | 'AWAY';
@@ -153,6 +154,8 @@ export interface OfficeSettings {
   monitoringNotice: string;
   /** Raio de proximidade do escritório (tiles), igual para todos. */
   interactionDistance: number;
+  /** Sons de aviso: quais eventos tocam, o tipo de som e o volume (Painel do ADM → Sons). */
+  sounds: SoundSettings;
 }
 
 export const DEFAULT_MONITORING_NOTICE =
@@ -166,6 +169,7 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSettings = {
   notesRecipients: [],
   monitoringNotice: DEFAULT_MONITORING_NOTICE,
   interactionDistance: DEFAULT_INTERACTION_DISTANCE,
+  sounds: DEFAULT_SOUND_SETTINGS,
 };
 
 export interface WizardInput {

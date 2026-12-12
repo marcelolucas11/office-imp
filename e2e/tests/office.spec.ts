@@ -609,6 +609,56 @@ test('Painel do ADM: o Modo Mini e clicar fora não apagam o login de funcionár
   await panel.getByTestId('admin-close').click();
 });
 
+test('Painel do ADM → Sons: o som escolhido vale na hora, e levantar a mão toca para a conversa', async () => {
+  await owner.goto(`/o/${slug}`);
+  await online(owner);
+  // o Dono vai para perto da funcionária (mesma conversa)
+  const pos = await game<{ x: number; y: number }>(emp, '({ x: g.players[g.meId].x, y: g.players[g.meId].y })');
+  await send(owner, 'teleport', pos);
+  await expect.poll(() => peerIds(owner)).toContain(empId);
+
+  await owner.getByRole('button', { name: 'Mais opções' }).click();
+  await owner.getByTestId('open-admin').click();
+  const panel = owner.getByTestId('admin-embedded');
+  await panel.getByRole('button', { name: /Sons$/ }).click();
+  // todos os eventos estão na lista
+  for (const id of ['hand', 'wave', 'msgDm', 'screen', 'rec', 'join', 'door', 'netBack']) await expect(panel.getByTestId(`snd-row-${id}`)).toBeVisible();
+  await expect(panel.getByTestId('snd-state')).toHaveText('Tudo salvo');
+  if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/adm-sons-topo.png` });
+  await panel.getByTestId('snd-style-hand').selectOption('ding');
+  await panel.getByTestId('snd-on-msgAll').getByRole('switch').click();
+  await expect(panel.getByTestId('snd-state')).toHaveText('Alterações não salvas');
+  if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/adm-sons.png` });
+  await panel.getByTestId('snd-save').click();
+  await expect(panel.getByTestId('snd-state')).toHaveText('Tudo salvo');
+  // chega na hora para quem está no escritório
+  await expect.poll(() => game(emp, 'g.office.settings.sounds.events.hand.sound')).toBe('ding');
+  await panel.getByTestId('admin-close').click();
+
+  // levantar a mão toca para quem levantou e para quem está na conversa
+  for (const p of [owner, emp]) await p.evaluate(() => ((window as any).__oiSoundLog = []));
+  await emp.getByTestId('btn-hand').click();
+  await expect.poll(() => owner.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:ding');
+  await expect.poll(() => emp.evaluate(() => (window as any).__oiSoundLog)).toContain('hand:ding');
+  await emp.getByTestId('btn-hand').click();
+  await expect.poll(() => game(owner, `g.players['${empId}'].hand`)).toBe(false);
+  // chat geral desligado não toca; mensagem direta continua tocando
+  await send(owner, 'chat', { scope: 'all', text: 'chat geral sem som' });
+  await send(owner, 'chat', { scope: 'dm', to: empId, text: 'mensagem direta com som' });
+  await expect.poll(() => emp.evaluate(() => (window as any).__oiSoundLog)).toContain('msgDm:plim');
+  expect(await emp.evaluate(() => (window as any).__oiSoundLog)).not.toContain('msgAll:plim');
+
+  // "Voltar ao padrão" e salvar
+  await owner.getByRole('button', { name: 'Mais opções' }).click();
+  await owner.getByTestId('open-admin').click();
+  await panel.getByRole('button', { name: /Sons$/ }).click();
+  await panel.getByTestId('snd-defaults').click();
+  await panel.getByTestId('snd-save').click();
+  await expect(panel.getByTestId('snd-state')).toHaveText('Tudo salvo');
+  await expect.poll(() => game(emp, 'g.office.settings.sounds.events.hand.sound')).toBe('bloop');
+  await panel.getByTestId('admin-close').click();
+});
+
 test('queda rápida de conexão: volta sozinho sem sair do escritório nem da call, e o painel registra', async () => {
   await owner.goto(`/o/${slug}`);
   await online(owner);

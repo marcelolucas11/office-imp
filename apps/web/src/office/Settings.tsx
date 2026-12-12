@@ -15,7 +15,7 @@ import { desktop, toast, useSession } from '../lib/session';
 import { av, useAv } from './av';
 import { TrackView } from './Hud';
 import { CAM_KEY, MIC_KEY, MOD, MicFilterPicker, STATUS_KEYS, ScreenQualityPicker, deviceName, isMac, useDevices } from './kit';
-import { playSound, playTest, setSoundsOn, useSounds } from './sounds';
+import { playTest, previewSound, setSoundsOn, soundConfig, useSounds } from './sounds';
 
 const close = () => useGame.setState({ modal: null });
 
@@ -243,10 +243,15 @@ function OfficeTab() {
             checked={sounds}
             onChange={(v) => {
               setSoundsOn(v);
-              if (v) playSound('wave');
+              if (v) {
+                const cfg = soundConfig();
+                const w = cfg.events.wave;
+                if (w.on && w.volume > 0 && cfg.master > 0) previewSound(w.sound, w.volume, cfg.master);
+                else previewSound('plim', 60);
+              }
             }}
             label={t('settings.soundsOn', 'Sons de aviso')}
-            hint={t('settings.soundsHint', 'Aceno, mensagem recebida, tela compartilhada e início de gravação. Em “Não incomodar” acenos e mensagens não tocam.')}
+            hint={t('settings.soundsHint2', 'Desligado, nenhum aviso toca só para você. Quais avisos tocam (aceno, mão levantada, mensagens, tela compartilhada, gravação…), o tipo de som e o volume são escolhidos pela administração. Em “Não incomodar” só tocam os avisos sobre você mesmo.')}
           />
       </Section>
       {!desktop && perm !== 'granted' ? (

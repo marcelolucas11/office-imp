@@ -275,7 +275,7 @@ function MyTileControls({ kind, wrap }: { kind: 'cam' | 'screen'; wrap: (c: Reac
   }
   return wrap(
     <>
-      <IconButton small tone={mic ? 'on' : 'off'} disabled={dnd} label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} onClick={() => void av.setMic(!mic)} data-testid="tile-me-mic">
+      <IconButton small tone={mic ? 'on' : 'off'} disabled={dnd} label={mic ? t('bar.micOff', 'Desligar o microfone') : t('bar.micOn', 'Ligar o microfone')} onClick={() => void av.setMic(!mic, true)} data-testid="tile-me-mic">
         <Ico name={mic ? 'mic' : 'micOff'} size={17} />
       </IconButton>
       <IconButton small tone={cam ? 'on' : 'off'} disabled={dnd} label={cam ? t('bar.camOff', 'Desligar a câmera') : t('bar.camOn', 'Ligar a câmera')} onClick={() => void av.setCam(!cam)} data-testid="tile-me-cam">

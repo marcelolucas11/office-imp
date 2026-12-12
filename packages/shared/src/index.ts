@@ -10,3 +10,4 @@ export * from './youtube';
 export * from './time';
 export * from './analytics';
 export * from './telemetry';
+export * from './sounds';

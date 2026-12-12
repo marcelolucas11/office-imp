@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Client, type Room } from 'colyseus.js';
-import { DIRS, WAVE_COOLDOWN_MS, applyDeskLooks, deskLooksKey, type AvView, type ChatMessage, type DeskInfo, type DeskItem, type MapObject, type OfficeMap, type PlayerState, type TrackedStatus } from '@office-imp/shared';
+import { DIRS, WAVE_COOLDOWN_MS, applyDeskLooks, deskLooksKey, doorDistance, type AvView, type ChatMessage, type DeskInfo, type DeskItem, type MapObject, type OfficeMap, type PlayerState, type TrackedStatus } from '@office-imp/shared';
 import { api, ApiError, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { desktop, toast } from '../lib/session';
@@ -259,14 +259,18 @@ class OfficeNet {
       set({ timeOffset: d.now + rtt / 2 - Date.now() });
     });
     room.onMessage('join', (p: PlayerState) => {
+      const known = Boolean(get().players[p.id]);
       set({ players: { ...get().players, [p.id]: p } });
       bus.emit('player:join', p);
+      if (!known && p.id !== get().meId) bus.emit('sound', 'officeJoin');
     });
     room.onMessage('leave', (d) => {
       const players = { ...get().players };
+      const known = Boolean(players[d.id]);
       delete players[d.id];
       set({ players, ...(get().following === d.id ? { following: null } : {}) });
       bus.emit('player:leave', d.id);
+      if (known && d.id !== get().meId) bus.emit('sound', 'officeLeave');
     });
     room.onMessage('moves', (list: [string, number, number, number][]) => {
       // a cena anda na hora; o estado do React (painéis, mini-mapa, áudio) só a cada 200 ms,
@@ -292,10 +296,17 @@ class OfficeNet {
       if (!p) return;
       set({ players: { ...get().players, [d.id]: { ...p, ...d.patch } } });
       bus.emit('player:update', { id: d.id, patch: d.patch });
+      // mão levantada (ou baixada): toca para quem está na conversa com a pessoa, e para ela mesma
+      if (typeof d.patch.hand === 'boolean' && d.patch.hand !== p.hand && inConversation(d.id)) bus.emit('sound', d.patch.hand ? 'hand' : 'handDown');
     });
     room.onMessage('av', (v: AvView) => {
+      const before = new Set(get().av.peers.map((x) => x.id));
+      const now = new Set(v.peers.map((x) => x.id));
       set({ av: v });
       bus.emit('av', v);
+      // alguém entrou na sua conversa (ou você chegou numa) / alguém saiu
+      if (v.peers.some((x) => !before.has(x.id))) bus.emit('sound', 'join');
+      else if ([...before].some((id) => !now.has(id))) bus.emit('sound', 'leave');
     });
     room.onMessage('desks', (desks: DeskInfo[]) => {
       set({ desks });
@@ -305,6 +316,7 @@ class OfficeNet {
     });
     room.onMessage('deskitem', (item: DeskItem) => {
       set({ deskItems: [item, ...get().deskItems] });
+      bus.emit('sound', 'deskItem');
       toast(item.kind === 'gift' ? t('desk.gotGift', '{{name}} deixou um presente na sua mesa {{emoji}}', { name: item.authorName, emoji: item.emoji ?? '🎁' }) : t('desk.gotNote', '{{name}} deixou um recado na sua mesa.', { name: item.authorName }), 'info', {
         label: t('desk.open', 'Ver'),
         run: () => useGame.setState({ modal: { kind: 'myDesk' } }),
@@ -316,19 +328,27 @@ class OfficeNet {
       const visible = g.panel === 'chat';
       set({ chat: [...g.chat.slice(-300), m], unread: visible || m.fromId === g.meId ? g.unread : g.unread + 1 });
       const me = g.players[g.meId];
-      if (m.fromId !== g.meId && me?.status !== 'DND') bus.emit('sound', 'msg');
+      if (m.fromId !== g.meId && me?.status !== 'DND') bus.emit('sound', m.scope === 'dm' ? 'msgDm' : m.scope === 'near' ? 'msgNear' : 'msgAll');
       if (m.fromId !== g.meId && m.scope === 'dm' && me?.status !== 'DND') {
         if (!visible) toast(`${m.fromName}: ${m.text.slice(0, 80)}`, 'info', { label: t('chat.reply', 'Responder'), run: () => useGame.setState({ panel: 'chat', chatTab: 'dm', dmWith: m.fromId, unread: 0 }) });
         if (document.hidden) notify(m.fromName, m.text);
       }
     });
-    room.onMessage('emote', (d) => bus.emit('emote', d));
+    room.onMessage('emote', (d) => {
+      bus.emit('emote', d);
+      if (inConversation(String(d.id))) bus.emit('sound', 'emote');
+    });
     room.onMessage('door', (d: { id: string; open: boolean }) => {
       const doors = { ...get().doors };
       if (d.open) doors[d.id] = true;
       else delete doors[d.id];
       set({ doors });
       bus.emit('doors', d);
+      // porta abrindo ou fechando perto de você
+      const g = get();
+      const me = g.players[g.meId];
+      const door = g.map?.objects.find((o) => o.id === d.id);
+      if (me && door && g.map && doorDistance(g.map, door, me.x, me.y) <= DOOR_SOUND_TILES) bus.emit('sound', 'door');
     });
     room.onMessage('wave', (d) => {
       const me = get().players[get().meId];
@@ -336,8 +356,12 @@ class OfficeNet {
       bus.emit('sound', 'wave');
       receiveWave(String(d.from), String(d.name ?? ''), notify);
     });
-    room.onMessage('av:muted', (d) => bus.emit('av:muted', d));
+    room.onMessage('av:muted', (d) => {
+      bus.emit('av:muted', d);
+      bus.emit('sound', 'muted');
+    });
     room.onMessage('lead', (d) => {
+      bus.emit('sound', 'lead');
       toast(t('lead.ask', '{{name}} pediu para você segui-lo(a).', { name: d.name }), 'info', { label: t('lead.follow', 'Seguir'), run: () => useGame.setState({ following: d.from }) }, 10000);
     });
     room.onMessage('notice', (d) => {
@@ -385,7 +409,10 @@ class OfficeNet {
     room.onMessage('wb:scene', (d) => bus.emit('wb:scene', d));
     room.onMessage('wb:update', (d) => bus.emit('wb:update', d));
     room.onMessage('wb:file', (d) => bus.emit('wb:file', d));
-    room.onMessage('forceUpdate', (d) => set({ forceUpdateAt: Date.now() + d.seconds * 1000 }));
+    room.onMessage('forceUpdate', (d) => {
+      set({ forceUpdateAt: Date.now() + d.seconds * 1000 });
+      bus.emit('sound', 'update');
+    });
     room.onMessage('kick', (d) => {
       this.wanted = false;
       set({ phase: 'kicked', kickReason: d.reason });
@@ -567,6 +594,15 @@ class OfficeNet {
 }
 
 /** Prazo para voltar à mesma sessão (o servidor espera 30 s; a margem cobre o atraso da rede). */
+/** Porta abrindo ou fechando a até quantos blocos de você toca o som de porta. */
+const DOOR_SOUND_TILES = 4;
+
+/** A pessoa é você ou está na conversa com você agora (perto, na mesma sala ou no palco). */
+function inConversation(id: string): boolean {
+  const g = useGame.getState();
+  return id === g.meId || g.av.peers.some((p) => p.id === id) || g.av.spotlight.includes(id);
+}
+
 const RESUME_WINDOW_MS = 40_000;
 /** Ping da conexão do escritório e quantos sem resposta para dar a conexão por caída. */
 const PING_MS = 5000;

@@ -13,6 +13,7 @@ const Notes = lazy(() => import('./Insights').then((m) => ({ default: m.Notes })
 const Audit = lazy(() => import('./Insights').then((m) => ({ default: m.Audit })));
 const Network = lazy(() => import('./Network').then((m) => ({ default: m.Network })));
 const Offices = lazy(() => import('./Offices').then((m) => ({ default: m.Offices })));
+const Sounds = lazy(() => import('./Sounds').then((m) => ({ default: m.Sounds })));
 const Users = lazy(() => import('./People').then((m) => ({ default: m.Users })));
 const Invites = lazy(() => import('./People').then((m) => ({ default: m.Invites })));
 const Settings = lazy(() => import('./System').then((m) => ({ default: m.Settings })));
@@ -23,6 +24,7 @@ export const ADMIN_SECTIONS = [
   { id: 'painel', icon: '📊', label: () => t('admin.navPanel', 'Painel em tempo real'), C: Analytics },
   { id: 'conexao', icon: '📶', label: () => t('admin.navNet', 'Conexão e quedas'), C: Network },
   { id: 'escritorios', icon: '🏢', label: () => t('admin.navOffices', 'Escritórios'), C: Offices },
+  { id: 'sons', icon: '🔊', label: () => t('admin.navSounds', 'Sons'), C: Sounds },
   { id: 'pessoas', icon: '👥', label: () => t('admin.navPeople', 'Pessoas'), C: Users },
   { id: 'convites', icon: '🔗', label: () => t('admin.navInvites', 'Links de convite'), C: Invites },
   { id: 'notas', icon: '📝', label: () => t('admin.navNotes', 'Notas de reunião'), C: Notes },

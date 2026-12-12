@@ -169,3 +169,20 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
 - Remotos continuam usando a detecção de fala do LiveKit (`isSpeaking`, medida no servidor de mídia):
   analisar o áudio de cada pessoa no computador custaria processamento a mais em toda call.
 
+## Sons escolhidos pela administração 1.18.0 (11/12/2026)
+
+- **Por escritório, dentro das configurações do escritório** (`settings.sounds` no JSON de `offices`):
+  sem tabela nova nem migração. O catálogo (eventos, tipos de som, padrões e o normalizador
+  `soundSettings`) fica no shared, para servidor e cliente concordarem; evento novo ganha o padrão sozinho
+  em escritórios que já salvaram os sons.
+- **Muda na hora para quem está online:** o PATCH do escritório já chama `refreshOffice`, que manda a
+  mensagem `office` com `publicSettings` (agora com `sounds`). O cliente só troca a regra em memória.
+- **Regra = ligado + tipo + volume** (em vez de "Desligado" dentro da lista de tipos): desligar e religar
+  não perde o tipo escolhido. O ganho é `volume × geral × 1,7`, para 60% soar como os sons antigos.
+- **Quem ouve o quê:** mão levantada/baixada e reação só para quem está na conversa com a pessoa (vista
+  `av` do servidor: perto, mesma sala ou palco) e para a própria pessoa; "entrou/saiu da conversa" compara
+  a lista de pessoas da vista (posição), e não a conexão de mídia, para uma piscada na mídia não tocar;
+  porta só a até 4 blocos. Em "Não incomodar" só tocam os avisos sobre a própria pessoa.
+- **Toggle pessoal continua:** cada pessoa ainda silencia tudo só para si (Configurações → Escritório).
+- Teste de ponta a ponta lê os sons tocados por `window.__oiSoundLog` (só existe se o teste criar).
+
