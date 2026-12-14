@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
-import { EXPANSION_THRESHOLD, MAX_INTERACTION_DISTANCE, MIN_INTERACTION_DISTANCE, SOUND_EVENTS, SOUND_STYLES, can, canAdminOffice, isValidTimezone, mapDesks, stripDerivedAreas, soundSettings, validateMapShape, type OfficeMap } from '@office-imp/shared';
+import { EXPANSION_THRESHOLD, MAX_INTERACTION_DISTANCE, MIN_INTERACTION_DISTANCE, SOUND_EVENTS, SOUND_SETTINGS_VERSION, SOUND_STYLES, can, canAdminOffice, isValidTimezone, mapDesks, stripDerivedAreas, soundSettings, validateMapShape, type OfficeMap } from '@office-imp/shared';
 import { expandOffice, generateOffice, reserveBlankWing, toTiled, validateOffice } from '@office-imp/map-engine';
 import { config } from '../config';
 import { db, schema } from '../db';
@@ -100,7 +100,7 @@ export async function officeRoutes(app: FastifyInstance) {
       settings = { ...office.settings, ...rest };
       if (sounds) {
         const cur = officeSettings(office.settings).sounds;
-        settings.sounds = soundSettings({ master: sounds.master ?? cur.master, events: { ...cur.events, ...sounds.events } });
+        settings.sounds = soundSettings({ v: SOUND_SETTINGS_VERSION, master: sounds.master ?? cur.master, events: { ...cur.events, ...sounds.events } });
       }
     }
     await db()

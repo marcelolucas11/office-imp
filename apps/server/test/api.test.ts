@@ -287,6 +287,8 @@ describe('tempo real', () => {
     const before = (await owner.http.get(`/api/offices/${officeId}/admin`)).json.settings.sounds;
     expect(before.events.hand).toMatchObject({ on: true });
     expect(before.events.join.on).toBe(false);
+    // volume geral: o nível de antes é 25% (dá para subir até 4×)
+    expect(before).toMatchObject({ v: 2, master: 25 });
     // funcionária não muda
     expect((await ana.http.patch(`/api/offices/${officeId}`, { settings: { sounds: { master: 10 } } })).status).toBe(403);
     // som que não existe e volume fora da faixa são recusados

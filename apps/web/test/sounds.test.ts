@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SOUND_SETTINGS } from '@office-imp/shared';
+import { DEFAULT_SOUND_SETTINGS, SOUND_STYLES } from '@office-imp/shared';
+import { STYLE_GROUP_IDS, STYLE_IDS } from '../src/office/sound-styles';
 import { setSoundConfig, setSoundDnd, setSoundsOn, soundFor, soundGain } from '../src/office/sounds';
 
 describe('sons de aviso no app', () => {
@@ -16,7 +17,7 @@ describe('sons de aviso no app', () => {
   });
 
   it('segue o que a administração escolheu (tipo, volume e desligado)', () => {
-    setSoundConfig({ master: 50, events: { hand: { on: true, sound: 'ding', volume: 80 }, wave: { on: false, sound: 'sino', volume: 70 } } });
+    setSoundConfig({ v: 2, master: 50, events: { hand: { on: true, sound: 'ding', volume: 80 }, wave: { on: false, sound: 'sino', volume: 70 } } });
     expect(soundFor('hand')).toEqual({ sound: 'ding', gain: soundGain(80, 50) });
     expect(soundFor('wave')).toBeNull();
     // o que não veio fica no padrão
@@ -24,16 +25,17 @@ describe('sons de aviso no app', () => {
   });
 
   it('volume zero (do aviso ou geral) não toca', () => {
-    setSoundConfig({ master: 100, events: { hand: { on: true, sound: 'bloop', volume: 0 } } });
+    setSoundConfig({ v: 2, master: 100, events: { hand: { on: true, sound: 'bloop', volume: 0 } } });
     expect(soundFor('hand')).toBeNull();
-    setSoundConfig({ master: 0 });
+    setSoundConfig({ v: 2, master: 0 });
     expect(soundFor('wave')).toBeNull();
   });
 
-  it('volume: 60% fica no nível dos sons antigos e o geral multiplica', () => {
-    expect(soundGain(60, 100)).toBeCloseTo(1.02, 2);
-    expect(soundGain(100, 50)).toBeCloseTo(0.85, 2);
-    expect(soundGain(150, 100)).toBe(soundGain(100, 100));
+  it('volume: o geral em 25% é o nível da 1.18 e em 100% fica 4× mais alto', () => {
+    expect(soundGain(60, 25)).toBeCloseTo(1.02, 2);
+    expect(soundGain(60, 100)).toBeCloseTo(4 * soundGain(60, 25), 5);
+    expect(soundGain(100, 100)).toBeCloseTo(6.8, 5);
+    expect(soundGain(150, 140)).toBe(soundGain(100, 100));
   });
 
   it('em "Não incomodar" só tocam os avisos sobre você mesmo', () => {
@@ -49,5 +51,12 @@ describe('sons de aviso no app', () => {
     setSoundsOn(false);
     expect(soundFor('hand')).toBeNull();
     expect(soundFor('rec')).toBeNull();
+  });
+
+  it('todo tipo de som tem desenho e aparece em um só grupo da lista', () => {
+    expect([...STYLE_IDS].sort()).toEqual([...SOUND_STYLES].sort());
+    const listed = Object.values(STYLE_GROUP_IDS).flat();
+    expect([...listed].sort()).toEqual([...SOUND_STYLES].sort());
+    expect(new Set(listed).size).toBe(listed.length);
   });
 });

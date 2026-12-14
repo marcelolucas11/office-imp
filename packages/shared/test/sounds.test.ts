@@ -25,16 +25,30 @@ describe('sons de aviso', () => {
   });
 
   it('mantém o que a administração escolheu e completa o resto', () => {
-    const s = soundSettings({ master: 40, events: { hand: { on: false, sound: 'ding', volume: 90 } } });
+    const s = soundSettings({ v: 2, master: 40, events: { hand: { on: false, sound: 'ding', volume: 90 } } });
     expect(s.master).toBe(40);
     expect(s.events.hand).toEqual({ on: false, sound: 'ding', volume: 90 });
     expect(s.events.wave).toEqual(DEFAULT_SOUND_SETTINGS.events.wave);
   });
 
   it('corrige valores inválidos', () => {
-    const s = soundSettings({ master: 500, events: { wave: { on: 'sim', sound: 'trombone', volume: -3 }, msgDm: { volume: 33.6 } } });
+    const s = soundSettings({ v: 2, master: 500, events: { wave: { on: 'sim', sound: 'trombone', volume: -3 }, msgDm: { volume: 33.6 } } });
     expect(s.master).toBe(100);
     expect(s.events.wave).toEqual({ on: DEFAULT_SOUND_SETTINGS.events.wave.on, sound: DEFAULT_SOUND_SETTINGS.events.wave.sound, volume: 0 });
     expect(s.events.msgDm.volume).toBe(34);
+  });
+
+  it('volume geral: o nível de antes agora é 25% (salvo na 1.18 vira 1/4)', () => {
+    expect(DEFAULT_SOUND_SETTINGS.master).toBe(25);
+    expect(soundSettings({ master: 100 }).master).toBe(25);
+    expect(soundSettings({ master: 80, events: { hand: { on: true, sound: 'bloop', volume: 70 } } })).toMatchObject({ v: 2, master: 20 });
+    expect(soundSettings({ v: 2, master: 100 }).master).toBe(100);
+    expect(soundSettings(soundSettings({ master: 60 })).master).toBe(15);
+  });
+
+  it('os sons novos são aceitos', () => {
+    expect(SOUND_STYLES.length).toBeGreaterThanOrEqual(50);
+    expect(new Set(SOUND_STYLES).size).toBe(SOUND_STYLES.length);
+    expect(soundSettings({ v: 2, events: { hand: { on: true, sound: 'palmas', volume: 50 } } }).events.hand.sound).toBe('palmas');
   });
 });

@@ -3,6 +3,23 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.19.0 — 12/12/2026 — Sons mais altos e 51 tipos de som
+
+- **Volume geral mais alto:** o volume que os avisos tinham na 1.18 agora é **25%** do "Volume geral dos
+  avisos"; dá para subir até 100%, que deixa tudo **4× mais alto**. Quem já tinha salvo os sons fica com o
+  mesmo volume de antes (ex.: 100% vira 25%), sem susto.
+- **Níveis equilibrados:** cada tipo de som foi medido e ajustado para soarem igualmente altos (antes o
+  "Clique" e o "Plim" eram bem mais baixos que o "Sino"). Os mais baixinhos ficaram mais altos.
+- **Sem distorção no máximo:** os sons passam por um limitador suave, então em 100% não estalam.
+- **36 tipos de som novos (51 no total)**, agrupados na lista:
+  - *Sinos e campainhas:* Sino de balcão, Elevador, Triângulo, Sinos de vento, Gongo, Agogô.
+  - *Musicais:* Xilofone, Piano, Harpa, Kalimba, Vibrafone, Caixinha de música, Acorde suave, Sucesso,
+    Fanfarra.
+  - *Avisos de interface:* Pop, Blip, Bipe, Notificação, Pergunta, Erro, Digital, Sonar, Swoosh.
+  - *Percussão:* Palmas, Estalo de dedos, Tambor, Chocalho.
+  - *Natureza e divertidos:* Gota d'água, Passarinho, Grilo, Varinha mágica, Laser, Moeda, Assobio,
+    Boing (mola).
+
 ## 1.18.0 — 11/12/2026 — Som ao levantar a mão e sons escolhidos no Painel do ADM
 
 - **Levantar a mão agora toca um som** ("bloop" macio) para quem está na conversa com a pessoa (perto,
