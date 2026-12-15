@@ -47,6 +47,9 @@ describe('permissões', () => {
     expect(can('ADMIN', 'server.update')).toBe(false);
     expect(can('OWNER', 'server.update')).toBe(true);
     expect(can('ADMIN', 'clients.update')).toBe(true);
+    // quem controla o SMTP lê os códigos de "esqueci minha senha": só o Dono
+    expect(can('ADMIN', 'settings.smtp')).toBe(false);
+    expect(can('OWNER', 'settings.smtp')).toBe(true);
     expect(can('EMPLOYEE', 'spotlight.use')).toBe(false);
     expect(can('GUEST', 'office.basic')).toBe(true);
     expect(can('GUEST', 'music.dj')).toBe(false);

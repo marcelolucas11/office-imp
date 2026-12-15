@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from 'react';
 import { Badge, Button, Card, Field, Input, Toggle } from '@office-imp/ui';
+import { PasswordField } from '../lib/accountFields';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { desktop, toast } from '../lib/session';
@@ -28,10 +29,11 @@ function SmtpCard({ data, reload }: { data: SettingsData; reload: () => void }) 
   return (
     <Card className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">{t('smtp.title', 'E-mail (SMTP) para as notas de reunião')}</h2>
+        <h2 className="font-semibold">{t('smtp.title2', 'E-mail (SMTP): recuperação de senha e notas de reunião')}</h2>
         <Badge color={data.smtp ? 'green' : 'gray'}>{data.smtp ? t('sys.configured', 'configurado') : t('sys.notConfigured', 'não configurado')}</Badge>
       </div>
-      <p className="text-xs text-muted">{t('smtp.help', 'É a “conta de envio” que o servidor usa para mandar a transcrição. Serve Gmail (com senha de app), Brevo, Resend, Zoho ou o SMTP do seu provedor. A senha fica criptografada no banco.')}</p>
+      <p className="text-xs text-muted">{t('smtp.help2', 'É a “conta de envio” que o servidor usa para mandar os códigos de “Esqueci minha senha” e as transcrições. Serve Gmail (com senha de app), Brevo, Resend, Zoho ou o SMTP do seu provedor. A senha fica criptografada no banco.')}</p>
+      <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs leading-snug text-warn">{t('smtp.warning', 'Use uma conta só para isto, com a senha apenas com os Donos: quem abrir a pasta de enviados dela (ou o painel do provedor) consegue ler os códigos de recuperação.')}</p>
       <div className="grid gap-3 md:grid-cols-3">
         <Field label={t('smtp.host', 'Servidor (host)')}>
           <Input name="smtpHost" value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} placeholder="smtp.gmail.com" />
@@ -45,9 +47,7 @@ function SmtpCard({ data, reload }: { data: SettingsData; reload: () => void }) 
         <Field label={t('smtp.user', 'Usuário')}>
           <Input name="smtpUser" value={f.user} onChange={(e) => setF({ ...f, user: e.target.value })} autoComplete="off" />
         </Field>
-        <Field label={t('smtp.pass', 'Senha (ou senha de app)')}>
-          <Input name="smtpPass" type="password" value={f.pass} onChange={(e) => setF({ ...f, pass: e.target.value })} autoComplete="new-password" />
-        </Field>
+        <PasswordField name="smtpPass" label={t('smtp.pass', 'Senha (ou senha de app)')} value={f.pass} onChange={(e) => setF({ ...f, pass: e.target.value })} autoComplete="new-password" />
         <Field label={t('smtp.from', 'Remetente')} hint={t('smtp.fromHint', 'Ex.: Office Impera <notas@seudominio.com>')}>
           <Input name="smtpFrom" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
         </Field>
@@ -97,9 +97,7 @@ function GoogleCard({ data, reload }: { data: SettingsData; reload: () => void }
         <Field label={t('google.clientId', 'ID do cliente')} hint={data.google.fromEnv ? t('google.fromEnv', 'Hoje vem do arquivo .env do servidor. Preencher aqui substitui.') : undefined}>
           <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="xxxxxxxx.apps.googleusercontent.com" />
         </Field>
-        <Field label={t('google.secret', 'Chave secreta do cliente')}>
-          <Input type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="new-password" />
-        </Field>
+        <PasswordField label={t('google.secret', 'Chave secreta do cliente')} value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="new-password" />
       </div>
       <div className="flex gap-2">
         <Button onClick={() => void save()} disabled={clientId.trim().length < 10 || clientSecret.trim().length < 6}>
@@ -122,7 +120,17 @@ export function Settings() {
       <Loadable state={s}>
         {s.data ? (
           <>
-            <SmtpCard data={s.data} reload={s.reload} />
+            {s.data.isOwner ? (
+              <SmtpCard data={s.data} reload={s.reload} />
+            ) : (
+              <Card className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">{t('smtp.title2', 'E-mail (SMTP): recuperação de senha e notas de reunião')}</h2>
+                  <p className="text-xs text-muted">{t('smtp.ownerOnly', 'Só o Dono altera, porque é por esta conta que saem os códigos de recuperação de senha.')}</p>
+                </div>
+                <Badge color={s.data.smtp ? 'green' : 'gray'}>{s.data.smtp ? t('sys.configured', 'configurado') : t('sys.notConfigured', 'não configurado')}</Badge>
+              </Card>
+            )}
             <GoogleCard data={s.data} reload={s.reload} />
             <Card className="space-y-2 text-sm">
               <h2 className="font-semibold">{t('sys.services', 'Serviços do servidor')}</h2>

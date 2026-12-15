@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { Button, Field, Input, Toggle } from '@office-imp/ui';
+import { PasswordField } from '../lib/accountFields';
 import { api, ApiError, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -24,9 +25,7 @@ function OwnerFields({ label, value, onChange }: { label: string; value: OwnerFo
       <Field label={t('setup.username', 'Usuário (para o login)')} hint={t('setup.usernameHint', '3 a 32 letras minúsculas, números, ponto, hífen ou sublinhado. Não é e-mail.')}>
         <Input value={value.username} onChange={(e) => onChange({ ...value, username: e.target.value.toLowerCase() })} autoCapitalize="none" required />
       </Field>
-      <Field label={t('setup.password', 'Senha (mínimo de 8 caracteres)')}>
-        <Input type="password" value={value.password} onChange={(e) => onChange({ ...value, password: e.target.value })} minLength={8} required />
-      </Field>
+      <PasswordField label={t('setup.password', 'Senha (mínimo de 8 caracteres)')} value={value.password} onChange={(e) => onChange({ ...value, password: e.target.value })} autoComplete="new-password" minLength={8} required />
     </fieldset>
   );
 }

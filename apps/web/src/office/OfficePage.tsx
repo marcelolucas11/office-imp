@@ -72,6 +72,8 @@ function kickText(reason: string | null): string {
       return t('kick.other', 'Você entrou neste escritório em outra janela ou dispositivo.');
     case 'removed':
       return t('kick.removed', 'O seu acesso a este escritório foi removido.');
+    case 'password_reset':
+      return t('kick.password', 'A senha desta conta foi redefinida. Entre de novo com a senha nova.');
     case 'invite_expired':
       return t('kick.expired', 'O seu convite expirou. Obrigado pela visita!');
     case 'invite_revoked':

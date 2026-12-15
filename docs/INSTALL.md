@@ -2,7 +2,7 @@
 
 Este guia cobre, na ordem: [VPS](#1-instalar-na-vps) · [DNS](#2-dns-na-cloudflare) ·
 [HTTPS / proxy](#3-https-e-proxy-reverso) · [primeiro acesso](#4-primeiro-acesso) ·
-[apps de Mac e Windows](#5-apps-de-mac-e-windows) · [e-mail (SMTP)](#6-e-mail-smtp-para-as-notas-de-reunião) ·
+[apps de Mac e Windows](#5-apps-de-mac-e-windows) · [e-mail (SMTP)](#6-e-mail-smtp-recuperação-de-senha-e-notas-de-reunião) ·
 [Google Calendar](#7-google-calendar) · [atualizações](#8-atualizações) · [backup](#9-backup-e-restauração) ·
 [problemas comuns](#10-problemas-comuns).
 
@@ -188,10 +188,15 @@ download. Com uma conta Apple Developer (US$ 99/ano) dá para assinar: crie os *
 `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` e `APPLE_TEAM_ID`
 no repositório e publique uma nova versão; o Mac passa a abrir sem aviso e a se atualizar sozinho.
 
-## 6. E-mail (SMTP) para as notas de reunião
+## 6. E-mail (SMTP): recuperação de senha e notas de reunião
 
-O SMTP é a "conta de envio" que o servidor usa para mandar a transcrição das reuniões.
-Configure em **Painel do ADM → Configurações → E-mail (SMTP)**.
+O SMTP é a "conta de envio" que o servidor usa para mandar os códigos de "Esqueci minha senha" e a
+transcrição das reuniões. Sem ele, só a administração redefine senhas.
+Configure em **Painel do ADM → Configurações → E-mail (SMTP)** (só o Dono).
+
+> **Segurança:** use uma conta só para isto, com a senha apenas com os Donos. Os códigos ficam na pasta
+> de enviados dela (ou no histórico do painel do provedor), e quem tem acesso a eles pode redefinir a
+> senha dos outros.
 
 ### Opção mais simples: Gmail com "senha de app"
 
@@ -221,6 +226,7 @@ Configure em **Painel do ADM → Configurações → E-mail (SMTP)**.
 | Hostinger | `smtp.hostinger.com` | 465 (SSL) | o endereço | a senha da caixa |
 
 Nos serviços de envio (Brevo, Resend), o **remetente** precisa ser de um domínio verificado lá.
+Pela internet, o servidor só envia com conexão criptografada (TLS).
 
 ### Quem recebe
 
@@ -303,7 +309,8 @@ cd /opt/office-imp
 | O certificado HTTPS não sai | O DNS ainda não propagou ou a porta 80 não chega na VPS. `docker compose logs caddy` mostra o motivo. |
 | Notas de reunião ficam em "transcrevendo" | O Whisper ainda está baixando o modelo (primeira vez) ou falta memória. `docker compose logs whisper`. |
 | O e-mail das notas não chega | Use **Testar envio**. O erro do provedor aparece na hora e também em *Notas de reunião → detalhe*. |
-| Esqueci a senha | Não existe recuperação por e-mail. Um Admin ou Dono redefine em *Pessoas → Editar*. |
+| Esqueci a senha | **Esqueci minha senha** na tela de login, se houver e-mail confirmado. Senão, um Admin ou Dono redefine em *Pessoas → Editar*. |
+| O código de "Esqueci minha senha" não chega | Veja o spam; confira em *Pessoas* se a conta tem e-mail de recuperação, em *Auditoria* se houve falha de envio, e use **Testar envio** no SMTP. São no máximo 5 pedidos por hora. |
 | Perdi o celular do 2FA | Use um código de recuperação no login, ou peça ao outro Dono para "Zerar 2FA". |
 
 Comandos úteis, sempre em `/opt/office-imp`:

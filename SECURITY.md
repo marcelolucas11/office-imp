@@ -8,6 +8,8 @@ Você recebe uma resposta em até 7 dias.
 ## O que o projeto já faz
 - Senhas com Argon2id; sessão em cookie `HttpOnly`, `Secure`, `SameSite=Lax`; limite de tentativas de login.
 - Verificação em duas etapas (TOTP) obrigatória para Dono e Admin, com códigos de recuperação.
+- "Esqueci minha senha" por código de 6 dígitos no e-mail confirmado: o código nunca sai em resposta, log, fila ou banco; vale 10 minutos, uma vez, com 5 tentativas, e só junto do pedido feito no mesmo navegador. A resposta não revela quais contas existem, e o 2FA continua valendo.
+- E-mail de recuperação criptografado no banco; envio pela internet só com TLS; SMTP só o Dono altera.
 - Toda permissão é conferida no servidor (API e mensagens em tempo real); o cliente só esconde botões.
 - Tokens de convite aleatórios (32 bytes), guardados com hash; convites de convidado com validade e revogação imediata.
 - Tokens do LiveKit emitidos só pelo servidor, com validade curta; o de uma sala privada só sai para quem está dentro dela.

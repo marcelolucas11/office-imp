@@ -6,10 +6,12 @@ import { db, schema } from '../db';
 import { audit } from '../lib/audit';
 import { actorOf, requirePerm } from '../lib/auth';
 import { hashPassword, newId } from '../lib/crypto';
+import { cancelCodes, recoveryEmailOf } from '../lib/email-codes';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 import { parse, z, zName, zPassword, zUsername } from '../lib/validate';
 import { hub } from '../realtime/hub';
 import { currentMap, getOffice, patchCurrentMap } from '../services/offices';
+import { removeRecoveryEmail } from './recovery';
 
 const zRole = z.enum(['OWNER', 'ADMIN', 'EMPLOYEE']);
 
@@ -68,6 +70,8 @@ export async function userRoutes(app: FastifyInstance) {
           activatedOfficeIds: members.filter((m) => m.userId === x.id && m.activated).map((m) => m.officeId),
           totpEnabled: x.totpEnabled,
           mustChangePassword: x.mustChangePassword,
+          // só o suficiente para reconhecer: o endereço completo é da pessoa
+          recoveryEmail: recoveryEmailOf(x)?.masked ?? null,
           createdAt: x.createdAt,
           deskIds: desks.filter((d) => d.userId === x.id).map((d) => `${d.officeId}:${d.id}`),
           manageable: canManageUser(actor, { id: x.id, role: x.role, officeIds }),
@@ -99,7 +103,7 @@ export async function userRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const t = await targetInfo(id);
     if (!canManageUser(actor, { id, role: t.user.role, officeIds: t.officeIds })) throw forbidden('Você não pode gerenciar este usuário.');
-    const body = parse(z.object({ displayName: zName.optional(), role: zRole.optional(), officeIds: z.array(z.string()).max(50).optional(), password: zPassword.optional(), resetTotp: z.boolean().optional() }), req.body);
+    const body = parse(z.object({ displayName: zName.optional(), role: zRole.optional(), officeIds: z.array(z.string()).max(50).optional(), password: zPassword.optional(), resetTotp: z.boolean().optional(), removeEmail: z.boolean().optional() }), req.body);
     const set: Partial<typeof schema.users.$inferInsert> = {};
     if (body.displayName) set.displayName = body.displayName;
     if (body.role && body.role !== t.user.role) {
@@ -112,7 +116,12 @@ export async function userRoutes(app: FastifyInstance) {
       set.passwordHash = await hashPassword(body.password);
       set.mustChangePassword = true;
       await db().delete(schema.sessions).where(eq(schema.sessions.userId, id));
+      await cancelCodes(id);
       await audit(u, 'user.password_reset', { target: t.user.username });
+    }
+    if (body.removeEmail) {
+      await removeRecoveryEmail(t.user);
+      await audit(u, 'user.email_removed', { target: t.user.username });
     }
     if (body.resetTotp) {
       set.totpEnabled = false;
@@ -153,6 +162,7 @@ export async function userRoutes(app: FastifyInstance) {
     await db().delete(schema.sessions).where(eq(schema.sessions.userId, id));
     await db().delete(schema.officeMembers).where(eq(schema.officeMembers.userId, id));
     await db().delete(schema.calendarLinks).where(eq(schema.calendarLinks.userId, id));
+    await db().delete(schema.emailCodes).where(eq(schema.emailCodes.userId, id));
     await db().delete(schema.users).where(eq(schema.users.id, id));
     await audit(u, 'user.delete', { target: t.user.username });
     return { ok: true };

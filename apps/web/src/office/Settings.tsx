@@ -12,6 +12,7 @@ import { useGame, type SettingsTab } from '../game/store';
 import { t } from '../lib/i18n';
 import { Ico, type IcoName } from '../lib/icons';
 import { desktop, toast, useSession } from '../lib/session';
+import { RecoveryEmail } from './RecoveryEmail';
 import { av, useAv } from './av';
 import { TrackView } from './Hud';
 import { CAM_KEY, MIC_KEY, MOD, MicFilterPicker, STATUS_KEYS, ScreenQualityPicker, deviceName, isMac, useDevices } from './kit';
@@ -302,6 +303,11 @@ function AccountTab() {
           </Button>
         </div>
       </Section>
+      {me?.kind === 'user' ? (
+        <Section title={t('recovery.title', 'E-mail de recuperação')} hint={t('recovery.hint', 'Se você esquecer a senha, um código de 6 dígitos chega neste e-mail. Ele só serve para isso, e o painel da administração mostra apenas o começo do endereço.')}>
+          <RecoveryEmail />
+        </Section>
+      ) : null}
       <Section title={t('settings.about', 'Sobre')}>
         <p className="text-xs text-muted">
           office-imp <span className="tabular-nums text-stone-300">v{__APP_VERSION__}</span>

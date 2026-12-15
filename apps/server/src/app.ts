@@ -18,6 +18,7 @@ import { authRoutes } from './routes/auth';
 import { inviteRoutes } from './routes/invites';
 import { miscRoutes } from './routes/misc';
 import { officeRoutes } from './routes/offices';
+import { recoveryRoutes } from './routes/recovery';
 import { telemetryRoutes } from './routes/telemetry';
 import { userRoutes } from './routes/users';
 
@@ -85,6 +86,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.get('/api/health', async () => ({ ok: true, version: config.version }));
 
   await app.register(authRoutes);
+  await app.register(recoveryRoutes);
   await app.register(userRoutes);
   await app.register(officeRoutes);
   await app.register(inviteRoutes);

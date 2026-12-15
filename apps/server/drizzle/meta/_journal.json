@@ -29,6 +29,13 @@
       "when": 1796166679995,
       "tag": "0003_net_telemetry",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797369258617,
+      "tag": "0004_email_recovery",
+      "breakpoints": true
     }
   ]
 }

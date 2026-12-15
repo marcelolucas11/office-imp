@@ -16,7 +16,8 @@ Só **Donos** e **Admins** entram.
 | Decorar a própria mesa (Build Tool) | ✅ | ✅ | ✅ | — |
 | Falar no palco (Spotlight) | ✅ | ✅ | — | — |
 | Painel em tempo real e notas de reunião | ✅ | ✅ nos escritórios dele | — | — |
-| Configurar SMTP, Google e destinatários | ✅ | ✅ | — | — |
+| Configurar o SMTP (por onde saem os códigos de recuperação) | ✅ | — | — | — |
+| Configurar Google e destinatários das notas | ✅ | ✅ | — | — |
 | Atualizar o servidor | ✅ | — | — | — |
 | "Atualizar todos agora" e modo de atualização | ✅ | ✅ | — | — |
 | Andar, falar, chat, status, reações, ouvir o rádio | ✅ | ✅ | ✅ | ✅ |
@@ -170,7 +171,12 @@ ser pegas por Dono e Admin.
 ## Pessoas e links de convite
 
 - **Pessoas** — crie a conta com usuário e senha temporária (a troca é obrigatória no primeiro
-  login). Não há e-mail nem "esqueci a senha": quem redefine é o Admin ou o Dono.
+  login). Na edição dá para redefinir a senha e remover o e-mail de recuperação da pessoa.
+- **Esqueci minha senha** — funciona para quem confirmou um e-mail em **Configurações → Conta**. O
+  código de 6 dígitos vale por 10 minutos. Quem não tem e-mail depende de um Admin ou Dono; a lista de
+  Pessoas mostra quem está "sem e-mail de recuperação". Só a própria pessoa cadastra o endereço.
+- **Para bloquear alguém, remova a conta.** Só trocar a senha não basta se a pessoa tiver e-mail de
+  recuperação, porque ela consegue redefinir.
 - **Link da equipe** — um por escritório, permanente. O funcionário abre o link, faz login e o acesso
   é ativado. Gerar de novo invalida o link anterior (quem já ativou continua entrando).
 - **Link de convidado** — sem validade ou com data e hora de expiração, e limite de usos opcional.
@@ -181,7 +187,7 @@ ser pegas por Dono e Admin.
 
 - **Notas de reunião** — lista com busca no texto; cada reunião tem a transcrição, o áudio por
   pessoa, o status do e-mail e o download em `.md`.
-- **Configurações** — SMTP (com teste de envio) e credenciais do Google Calendar.
+- **Configurações** — SMTP (só o Dono, com teste de envio) e credenciais do Google Calendar.
   O passo a passo está em [INSTALL.md](INSTALL.md).
 - **Atualizações** — versão instalada e disponível, **Atualizar servidor** (Dono),
   **Atualizar automaticamente ao abrir** e **Atualizar todos agora**.
