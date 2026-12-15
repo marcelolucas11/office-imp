@@ -689,6 +689,103 @@ test('queda rápida de conexão: volta sozinho sem sair do escritório nem da ca
   await panel.getByTestId('admin-close').click();
 });
 
+/** Espera o próximo e-mail com código para o endereço e devolve o código (o corpo vem em quoted-printable). */
+async function mailedCode(mails: string[], to: string, already = 0): Promise<string> {
+  const mine = () => mails.filter((m) => new RegExp(`^To: ${to.replace(/[.+]/g, '\\$&')}`, 'm').test(m) && /C=C3=B3digo: \d{6}/.test(m));
+  await expect.poll(() => mine().length).toBe(already + 1);
+  return mine()[already].match(/C=C3=B3digo: (\d{6})/)![1];
+}
+
+test('e-mail de recuperação nas Configurações, olho na senha e “Esqueci minha senha” do começo ao fim', async ({ browser }) => {
+  const smtp = await smtpSink();
+  const ctx = await browser.newContext();
+  const other = await browser.newContext();
+  try {
+    await api(owner, 'put', '/api/admin/settings/smtp', { host: '127.0.0.1', port: smtp.port, secure: false, user: '', pass: '', from: 'Office Impera <conta@office-imp.test>' });
+    await api(owner, 'post', '/api/users', { username: 'davi', displayName: 'Davi Reis', password: 'temporaria-123', role: 'EMPLOYEE', officeIds: [officeId] });
+    const invite = await api(owner, 'post', `/api/offices/${officeId}/invites`, { kind: 'EMPLOYEE' });
+    const davi = await ctx.newPage();
+    await davi.goto(new URL(invite.url).pathname);
+
+    // o olho mostra e esconde a senha, sem tirar o cursor do lugar
+    const pw = davi.locator('input[name=password]');
+    await davi.locator('input[name=username]').fill('davi');
+    await pw.fill('temporaria-12');
+    await expect(pw).toHaveAttribute('type', 'password');
+    await davi.getByRole('button', { name: 'Mostrar senha' }).click();
+    await expect(pw).toHaveAttribute('type', 'text');
+    await expect(pw).toBeFocused();
+    await davi.keyboard.type('3');
+    await expect(pw).toHaveValue('temporaria-123');
+    await davi.getByRole('button', { name: 'Ocultar senha' }).click();
+    await expect(pw).toHaveAttribute('type', 'password');
+    await davi.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await davi.locator('input[name=current]').fill('temporaria-123');
+    await davi.locator('input[name=next]').fill('senha-do-davi');
+    await davi.locator('input[name=again]').fill('senha-do-davi');
+    await expect(davi.getByTestId('password-eye')).toHaveCount(3);
+    await davi.getByRole('button', { name: 'Salvar e continuar' }).click();
+    await davi.getByRole('button', { name: 'Entendi' }).click();
+    await online(davi);
+
+    // Configurações → Conta: o e-mail só vale depois do código
+    await davi.evaluate(() => (window as any).__oi.game.setState({ modal: { kind: 'settings', tab: 'account' } }));
+    const box = davi.getByTestId('recovery-email');
+    await box.getByTestId('recovery-edit').click();
+    await box.locator('input[name=recoveryEmail]').fill('davi@office-imp.test');
+    await box.locator('input[name=currentPassword]').fill('senha-errada');
+    await box.getByRole('button', { name: 'Enviar código' }).click();
+    await expect(box).toContainText('Senha incorreta.');
+    await box.locator('input[name=currentPassword]').fill('senha-do-davi');
+    await box.getByRole('button', { name: 'Enviar código' }).click();
+    await box.locator('input[name=emailCode]').fill(await mailedCode(smtp.mails, 'davi@office-imp.test'));
+    await box.getByRole('button', { name: 'Confirmar e-mail' }).click();
+    await expect(box).toContainText('da•••••@office-imp.test');
+    await expect(box).toContainText('confirmado');
+
+    // em outro computador: esqueceu a senha
+    const page = await other.newPage();
+    await page.goto('/login');
+    await page.locator('input[name=username]').fill('davi');
+    await page.getByTestId('forgot-link').click();
+    await expect(page.locator('input[name=login]')).toHaveValue('davi');
+    await page.getByRole('button', { name: 'Enviar código' }).click();
+    const code = await mailedCode(smtp.mails, 'davi@office-imp.test', 1);
+    await expect(page.getByTestId('forgot-resend')).toBeDisabled();
+    await page.locator('input[name=emailCode]').fill(String((Number(code) + 1) % 1_000_000).padStart(6, '0'));
+    await page.locator('input[name=next]').fill('senha-nova-do-davi');
+    await page.locator('input[name=again]').fill('senha-nova-do-davi');
+    await page.getByRole('button', { name: 'Salvar a senha nova' }).click();
+    await expect(page.getByText('Código incorreto ou vencido')).toBeVisible();
+    await page.locator('input[name=emailCode]').fill(code);
+    await page.getByRole('button', { name: 'Salvar a senha nova' }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.locator('input[name=username]')).toHaveValue('davi');
+
+    // quem estava dentro com a senha antiga sai na hora, e a senha nova entra
+    await expect(davi.getByTestId('office-blocked')).toContainText('A senha desta conta foi redefinida');
+    expect((await davi.request.get('/api/auth/me')).status()).toBe(401);
+    await page.locator('input[name=password]').fill('senha-nova-do-davi');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(page.getByTestId(`enter-${slug}`)).toBeVisible();
+
+    // conta que não existe: a mesma tela, sem denunciar nada, e nenhum e-mail
+    const sent = smtp.mails.length;
+    await page.request.post('/api/auth/logout');
+    await page.goto('/esqueci-a-senha');
+    await page.locator('input[name=login]').fill('nao.existe');
+    await page.getByRole('button', { name: 'Enviar código' }).click();
+    await expect(page.locator('input[name=emailCode]')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(smtp.mails.length).toBe(sent);
+  } finally {
+    await ctx.close();
+    await other.close();
+    await api(owner, 'put', '/api/admin/settings/smtp', null).catch(() => {});
+    await smtp.close();
+  }
+});
+
 test('“Atualizar todos agora” avisa quem está conectado', async () => {
   const r = await api(owner, 'post', '/api/admin/update/clients');
   expect(r.online).toBeGreaterThanOrEqual(1);

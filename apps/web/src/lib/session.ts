@@ -20,6 +20,10 @@ export interface Me {
   version: string;
   autoUpdateOnOpen: boolean;
   calendar: { available: boolean; connected: boolean };
+  /** E-mail confirmado para recuperar a senha (mascarado); ausente em servidores antigos. */
+  recoveryEmail?: { masked: string; verifiedAt: number } | null;
+  /** O servidor tem como enviar e-mail. */
+  recoveryAvailable?: boolean;
 }
 
 interface SessionState {

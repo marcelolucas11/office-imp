@@ -4,10 +4,13 @@ import { eq, inArray, sql } from 'drizzle-orm';
 import { DEFAULT_AVATAR, can, sanitizeAvatar, type OfficeSummary } from '@office-imp/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
+import { USER_MAX_FAILURES, clearAttempts, registerAttempt, tooManyAttempts } from '../lib/attempts';
 import { audit } from '../lib/audit';
 import { createSession, destroySession, requireSubject, requireUser, type Subject } from '../lib/auth';
 import { decrypt, encrypt, hashPassword, newId, newRecoveryCodes, newTotpSecret, otpauthUrl, sha256, verifyPassword, verifyTotp } from '../lib/crypto';
+import { cancelCodes, recoveryEmailOf } from '../lib/email-codes';
 import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors';
+import { mailAvailable } from '../lib/mailer';
 import { getGlobalSettings, officeSettings } from '../lib/settings';
 import { parse, z, zName, zPassword, zUsername } from '../lib/validate';
 import { hub } from '../realtime/hub';
@@ -62,6 +65,8 @@ export async function mePayload(s: Subject) {
       version: config.version,
       autoUpdateOnOpen: global.autoUpdateOnOpen,
       calendar: { available: false, connected: false },
+      recoveryEmail: null,
+      recoveryAvailable: false,
     };
   }
   const first = offices[0] ? (await db().select().from(schema.offices).where(eq(schema.offices.id, offices[0].id)))[0] : null;
@@ -82,13 +87,15 @@ export async function mePayload(s: Subject) {
     version: config.version,
     autoUpdateOnOpen: global.autoUpdateOnOpen,
     calendar: s.restricted || !can(s.role, 'calendar.use') ? { available: false, connected: false } : await calendarStatus(s.id),
+    recoveryEmail: recoveryEmailOf(s.user),
+    recoveryAvailable: await mailAvailable(),
   };
 }
 
 export async function authRoutes(app: FastifyInstance) {
   app.get('/api/version', async () => {
     const g = await getGlobalSettings();
-    return { version: config.version, autoUpdateOnOpen: g.autoUpdateOnOpen, minClientVersion: g.minClientVersion, needsSetup: (await userCount()) === 0, livekitUrl: config.livekit.url };
+    return { version: config.version, autoUpdateOnOpen: g.autoUpdateOnOpen, minClientVersion: g.minClientVersion, needsSetup: (await userCount()) === 0, passwordRecovery: await mailAvailable(), livekitUrl: config.livekit.url };
   });
 
   // ---- configuração inicial: cria as duas contas de Dono ----
@@ -123,8 +130,8 @@ export async function authRoutes(app: FastifyInstance) {
     const [user] = await db().select().from(schema.users).where(eq(schema.users.username, body.username));
     const ok = user ? await verifyPassword(body.password, user.passwordHash) : (await verifyPassword(body.password, DUMMY_HASH), false);
     if (!user || !ok) {
-      registerFailure(key);
-      registerFailure(userKey);
+      registerAttempt(key);
+      registerAttempt(userKey);
       throw unauthorized('Usuário ou senha incorretos.');
     }
     if (user.totpEnabled && user.totpSecretEnc) {
@@ -137,12 +144,12 @@ export async function authRoutes(app: FastifyInstance) {
         await audit({ id: user.id, name: user.displayName }, 'auth.recovery_code_used');
       }
       if (!valid) {
-        registerFailure(key);
-        registerFailure(userKey);
+        registerAttempt(key);
+        registerAttempt(userKey);
         throw unauthorized('Código de verificação incorreto.');
       }
     }
-    failures.delete(key);
+    clearAttempts(key);
     await createSession(reply, { userId: user.id });
     return { ok: true };
   });
@@ -163,6 +170,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (!(await verifyPassword(body.current, u.user.passwordHash))) throw forbidden('A senha atual está incorreta.');
     if (body.current === body.next) throw badRequest('A nova senha precisa ser diferente da atual.');
     await db().update(schema.users).set({ passwordHash: await hashPassword(body.next), mustChangePassword: false }).where(eq(schema.users.id, u.id));
+    await cancelCodes(u.id);
     // encerra as outras sessões
     const others = await db().select().from(schema.sessions).where(eq(schema.sessions.userId, u.id));
     for (const s of others) if (s.id !== req.sessionId) await db().delete(schema.sessions).where(eq(schema.sessions.id, s.id));
@@ -204,28 +212,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 }
 
-// ---- limite de tentativas de login: 5 falhas a cada 15 min por usuário+IP ----
-const failures = new Map<string, { n: number; first: number }>();
-const WINDOW = 15 * 60_000;
-/** Falhas por usuário, somando todos os IPs, antes de bloquear por 15 min. */
-const USER_MAX_FAILURES = 25;
-function tooManyAttempts(key: string, max = 5): boolean {
-  const f = failures.get(key);
-  if (!f) return false;
-  if (Date.now() - f.first > WINDOW) {
-    failures.delete(key);
-    return false;
-  }
-  return f.n >= max;
-}
-function registerFailure(key: string) {
-  const f = failures.get(key);
-  if (!f || Date.now() - f.first > WINDOW) failures.set(key, { n: 1, first: Date.now() });
-  else f.n++;
-  if (failures.size > 5000) for (const [k, v] of failures) if (Date.now() - v.first > WINDOW) failures.delete(k);
-}
-export function resetLoginLimiter() {
-  failures.clear();
-}
+export { resetAttempts as resetLoginLimiter } from '../lib/attempts';
+
 // hash fixo para gastar o mesmo tempo quando o usuário não existe
 const DUMMY_HASH = '$argon2id$v=19$m=19456,t=3,p=1$c2FsdHNhbHRzYWx0c2FsdA$Zm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm8';

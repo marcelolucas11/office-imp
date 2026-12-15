@@ -9,6 +9,7 @@ import { purgeTelemetry } from './telemetry';
 import { db, schema } from '../db';
 import { newId } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import { purgeEmailCodes } from '../lib/email-codes';
 import { sendMail } from '../lib/mailer';
 import { enqueue, registerJob } from '../lib/queue';
 import { officeSettings } from '../lib/settings';
@@ -275,6 +276,7 @@ export function registerMeetingJobs() {
       await db().delete(schema.chatMessages).where(and(eq(schema.chatMessages.officeId, office.id), lt(schema.chatMessages.createdAt, chatCut)));
     }
     await db().delete(schema.sessions).where(lt(schema.sessions.expiresAt, Date.now()));
+    await purgeEmailCodes();
     await purgeTelemetry().catch((e) => console.error('[limpeza] telemetria', e));
   });
 }

@@ -27,7 +27,7 @@ e **Windows**, além do navegador.
 | **Notas de reunião** | Áudio (sem vídeo) transcrito no próprio servidor com Whisper, com o nome de quem falou; cópia no painel e por e-mail |
 | **Rádio** | Ouvir junto YouTube e YouTube Music, com fila, DJ e volume que baixa sozinho durante conversas |
 | **Agenda** | Google Calendar: eventos do dia, entrar na sala pelo link e agendar reunião |
-| **Acesso** | Contas criadas só pela administração (usuário e senha, **sem e-mail**), 2FA para Donos e Admins, link de convite da equipe e de convidado (com ou sem validade) |
+| **Acesso** | Contas criadas só pela administração (usuário e senha; e-mail opcional, só para "Esqueci minha senha"), 2FA para Donos e Admins, link de convite da equipe e de convidado (com ou sem validade) |
 | **Atualizações** | Botão para atualizar o servidor, "atualizar todos agora" e atualização automática ao abrir |
 
 Papéis: **Dono**, **Admin**, **Funcionário** e **Convidado**. A tabela completa está em [docs/ADMIN.md](docs/ADMIN.md).

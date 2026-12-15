@@ -18,9 +18,36 @@ export const users = pgTable('users', {
   profile: jsonb('profile').$type<Profile>().notNull().default({}),
   avatar: jsonb('avatar').$type<AvatarConfig>(),
   interactionDistance: integer('interaction_distance').notNull().default(5),
+  /** E-mail de recuperação, já confirmado por código (criptografado). Opcional; só a própria pessoa cadastra. */
+  emailEnc: text('email_enc'),
+  /** HMAC do e-mail: serve para achar a conta e não repetir, sem guardar o endereço legível. */
+  emailHash: text('email_hash').unique(),
+  emailVerifiedAt: ts('email_verified_at'),
   createdBy: text('created_by'),
   createdAt: ts('created_at').notNull(),
 });
+
+/**
+ * Códigos de 6 dígitos enviados por e-mail. O código em si nunca é gravado (só o HMAC dele), e a
+ * linha só é achada com o `requestId`, que fica apenas no navegador que fez o pedido.
+ */
+export const emailCodes = pgTable(
+  'email_codes',
+  {
+    id: text('id').primaryKey(), // hash do requestId
+    purpose: text('purpose').$type<'verify' | 'reset'>().notNull(),
+    /** Nulo = pedido para uma conta que não existe ou sem e-mail (a resposta é igual à de uma conta real). */
+    userId: text('user_id'),
+    emailEnc: text('email_enc'),
+    emailHash: text('email_hash'),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+  },
+  (t) => [index('email_codes_user_idx').on(t.userId, t.createdAt), index('email_codes_email_idx').on(t.emailHash, t.createdAt)],
+);
 
 export const sessions = pgTable(
   'sessions',

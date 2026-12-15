@@ -175,3 +175,9 @@ a:focus-visible,
   cursor: not-allowed;
   opacity: 0.4;
 }
+
+/* o Edge desenha um "olho" próprio nos campos de senha; o app já tem o dele */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}

@@ -32,11 +32,15 @@ export async function startTestServer(): Promise<TestServer> {
 /** Sessão HTTP com pote de cookies. */
 export class Http {
   cookie = '';
-  constructor(private base: string) {}
+  /** `ip`: de onde a pessoa acessa (como o proxy informaria), para os limites por IP. */
+  constructor(
+    private base: string,
+    private ip = '',
+  ) {}
   async call(method: string, path: string, body?: unknown): Promise<{ status: number; json: any; text: string }> {
     const res = await fetch(this.base + path, {
       method,
-      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(this.cookie ? { cookie: this.cookie } : {}) },
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(this.cookie ? { cookie: this.cookie } : {}), ...(this.ip ? { 'x-forwarded-for': this.ip } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const set = res.headers.getSetCookie?.() ?? [];

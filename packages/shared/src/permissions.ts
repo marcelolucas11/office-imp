@@ -28,7 +28,8 @@ export type Permission =
   | 'analytics.view'
   | 'notes.view' // transcrições e áudios
   | 'notes.start' // iniciar notas de reunião (pode ser restrito por configuração)
-  | 'settings.manage' // SMTP, destinatários, ausência, textos
+  | 'settings.manage' // destinatários, Google, ausência, textos
+  | 'settings.smtp' // por onde saem os códigos de "esqueci minha senha" de todos: só o Dono
   | 'server.update'
   | 'clients.update'
   | 'audit.view'
@@ -52,6 +53,7 @@ const MATRIX: Record<Permission, Role[]> = {
   'notes.view': ['OWNER', 'ADMIN'],
   'notes.start': ['OWNER', 'ADMIN', 'EMPLOYEE'],
   'settings.manage': ['OWNER', 'ADMIN'],
+  'settings.smtp': ['OWNER'],
   'server.update': ['OWNER'],
   'clients.update': ['OWNER', 'ADMIN'],
   'audit.view': ['OWNER', 'ADMIN'],

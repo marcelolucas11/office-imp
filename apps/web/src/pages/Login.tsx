@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Field, Input } from '@office-imp/ui';
+import { PasswordField } from '../lib/accountFields';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -16,9 +17,14 @@ export function inviteTokenFrom(text: string): string | null {
 export function Login() {
   const { me, needsSetup, refresh } = useSession();
   const nav = useNavigate();
-  const next = new URLSearchParams(location.search).get('next') || '/';
+  const loc = useLocation();
+  // voltando de "Esqueci minha senha", o usuário já vem preenchido
+  const known: string = loc.state?.username ?? '';
+  // pelo roteador, e não por window.location: depois do login o endereço já mudou quando esta tela
+  // redesenha pela última vez, e o link de convite se perdia
+  const next = new URLSearchParams(loc.search).get('next') || '/';
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(known);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [needTotp, setNeedTotp] = useState(false);
@@ -58,11 +64,9 @@ export function Login() {
     <AuthShell title={t('login.title', 'Entrar')} subtitle={t('login.subtitle', 'Use o usuário e a senha que a administração criou para você.')}>
       <form onSubmit={submit} className="space-y-3">
         <Field label={t('login.username', 'Usuário')}>
-          <Input name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" autoFocus required disabled={needTotp} />
+          <Input name="username" value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" autoComplete="username" autoFocus={!known} required disabled={needTotp} />
         </Field>
-        <Field label={t('login.password', 'Senha')}>
-          <Input name="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required disabled={needTotp} />
-        </Field>
+        <PasswordField name="password" label={t('login.password', 'Senha')} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus={Boolean(known)} required disabled={needTotp} />
         {needTotp ? (
           <Field label={t('login.code', 'Código do app autenticador')} hint={t('login.codeHint', 'Sem o celular? Use um dos códigos de recuperação.')}>
             <Input name="code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus required />
@@ -72,7 +76,9 @@ export function Login() {
         <Button type="submit" disabled={busy} className="w-full">
           {busy ? t('app.wait', 'Aguarde…') : t('login.submit', 'Entrar')}
         </Button>
-        <p className="text-xs text-muted">{t('login.forgot', 'Esqueceu a senha? Peça a um administrador para redefinir. O app não guarda o e-mail de ninguém.')}</p>
+        <Link to={{ pathname: '/esqueci-a-senha', search: loc.search }} state={{ username: username.trim() }} className="block text-center text-sm text-gold hover:underline" data-testid="forgot-link">
+          {t('login.forgotLink', 'Esqueci minha senha')}
+        </Link>
       </form>
       <div className="space-y-2 border-t border-line pt-4">
         <Field label={t('login.invite', 'Tem um link de convite?')}>

@@ -86,7 +86,7 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   app.put('/api/admin/settings/smtp', async (req) => {
-    const u = requirePerm(req, 'settings.manage');
+    const u = requirePerm(req, 'settings.smtp');
     const body = parse(
       z.object({ host: z.string().trim().min(1).max(200), port: z.number().int().min(1).max(65535), secure: z.boolean(), user: z.string().trim().max(200), pass: z.string().max(500), from: z.string().trim().max(200) }).nullable(),
       req.body,
@@ -98,13 +98,13 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/admin/settings/smtp/test', async (req) => {
-    requirePerm(req, 'settings.manage');
+    requirePerm(req, 'settings.smtp');
     const body = parse(z.object({ to: z.string().trim().email() }), req.body);
     const smtp = await getSmtp();
     if (!smtp) throw badRequest('Salve as configurações de SMTP antes de testar.');
     try {
       await verifySmtp(smtp);
-      await sendMail({ to: [body.to], subject: 'office-imp — teste de envio', text: 'Se você recebeu esta mensagem, o envio de notas de reunião por e-mail está funcionando.' }, smtp);
+      await sendMail({ to: [body.to], subject: 'office-imp — teste de envio', text: 'Se você recebeu esta mensagem, o envio das notas de reunião e dos códigos de "Esqueci minha senha" está funcionando.' }, smtp);
     } catch (e) {
       throw badRequest(`O servidor de e-mail recusou: ${(e as Error).message}`);
     }

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Button, Field, Input } from '@office-imp/ui';
+import { PasswordField } from '../lib/accountFields';
 import { api, errMsg } from '../lib/api';
 import { t } from '../lib/i18n';
 import { useSession } from '../lib/session';
@@ -32,15 +33,9 @@ export function ChangePasswordGate() {
   return (
     <AuthShell title={t('gate.pwTitle', 'Crie a sua senha')} subtitle={t('gate.pwSubtitle', 'A senha que você recebeu é temporária. Escolha uma nova para continuar.')}>
       <form onSubmit={submit} className="space-y-3">
-        <Field label={t('gate.pwCurrent', 'Senha temporária (atual)')}>
-          <Input name="current" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus required />
-        </Field>
-        <Field label={t('gate.pwNew', 'Nova senha (mínimo de 8 caracteres)')}>
-          <Input name="next" type="password" value={next} onChange={(e) => setNext(e.target.value)} minLength={8} autoComplete="new-password" required />
-        </Field>
-        <Field label={t('gate.pwAgain', 'Repita a nova senha')}>
-          <Input name="again" type="password" value={again} onChange={(e) => setAgain(e.target.value)} minLength={8} autoComplete="new-password" required />
-        </Field>
+        <PasswordField name="current" label={t('gate.pwCurrent', 'Senha temporária (atual)')} value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus required />
+        <PasswordField name="next" label={t('gate.pwNew', 'Nova senha (mínimo de 8 caracteres)')} value={next} onChange={(e) => setNext(e.target.value)} minLength={8} autoComplete="new-password" required />
+        <PasswordField name="again" label={t('gate.pwAgain', 'Repita a nova senha')} value={again} onChange={(e) => setAgain(e.target.value)} minLength={8} autoComplete="new-password" required />
         <ErrorNote>{error}</ErrorNote>
         <div className="flex gap-2">
           <Button type="submit" disabled={busy} className="flex-1">

@@ -6,6 +6,7 @@ import { Button, CloseGlyph, Spinner, cx } from '@office-imp/ui';
 import { t } from './lib/i18n';
 import { desktop, useSession, useToasts } from './lib/session';
 import { ChangePasswordGate, MonitoringGate, TotpGate } from './pages/Gates';
+import { Forgot } from './pages/Forgot';
 import { Home } from './pages/Home';
 import { Invite } from './pages/Invite';
 import { Login } from './pages/Login';
@@ -104,6 +105,7 @@ export function App() {
         <Routes>
           <Route path="/setup" element={<Setup />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/esqueci-a-senha" element={<Forgot />} />
           <Route path="/convite/:token" element={<Invite />} />
           <Route
             path="/"

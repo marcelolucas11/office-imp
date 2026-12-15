@@ -16,6 +16,7 @@ interface UserRow {
   activatedOfficeIds: string[];
   totpEnabled: boolean;
   mustChangePassword: boolean;
+  recoveryEmail: string | null;
   createdAt: number;
   manageable: boolean;
 }
@@ -35,8 +36,13 @@ function UserForm({ user, onClose, onSaved }: { user: UserRow | null; onClose: (
   const [password, setPassword] = useState(user ? '' : tempPassword());
   const [role, setRole] = useState<UserRow['role']>(user?.role ?? 'EMPLOYEE');
   const [officeIds, setOfficeIds] = useState<string[]>(user?.officeIds ?? (offices.length === 1 ? [offices[0].id] : []));
+  const [email, setEmail] = useState(user?.recoveryEmail ?? null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const removeEmail = async () => {
+    if (!user || !confirm(t('users.removeEmailAsk', 'Remover o e-mail de recuperação de {{name}}? Até cadastrar outro, só a administração redefine a senha dela.', { name: user.displayName }))) return;
+    if (await act(() => api.patch(`/api/users/${user.id}`, { removeEmail: true }), t('recovery.removed', 'E-mail de recuperação removido.'))) setEmail(null);
+  };
   const toggle = (id: string) => setOfficeIds(officeIds.includes(id) ? officeIds.filter((x) => x !== id) : [...officeIds, id]);
   const save = async () => {
     setBusy(true);
@@ -79,7 +85,7 @@ function UserForm({ user, onClose, onSaved }: { user: UserRow | null; onClose: (
         <Field label={t('users.username', 'Usuário (login)')} hint={user ? undefined : t('setup.usernameHint', '3 a 32 letras minúsculas, números, ponto, hífen ou sublinhado. Não é e-mail.')}>
           <Input name="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} disabled={Boolean(user)} autoCapitalize="none" />
         </Field>
-        <Field label={user ? t('users.resetPw', 'Nova senha temporária (deixe vazio para não mudar)') : t('users.tempPw', 'Senha temporária')} hint={t('users.pwHint', 'A pessoa é obrigada a trocar no primeiro login. Não existe recuperação por e-mail: só você redefine.')}>
+        <Field label={user ? t('users.resetPw', 'Nova senha temporária (deixe vazio para não mudar)') : t('users.tempPw', 'Senha temporária')} hint={user?.recoveryEmail ? t('users.pwHintEmail', 'A pessoa troca no próximo login. Para bloquear o acesso dela, remova a conta: só trocar a senha não basta, porque ela pode redefinir pelo e-mail.') : t('users.pwHint2', 'A pessoa é obrigada a trocar no primeiro login.')}>
           <div className="flex gap-2">
             <Input name="password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <Button variant="ghost" onClick={() => setPassword(tempPassword())}>
@@ -87,6 +93,18 @@ function UserForm({ user, onClose, onSaved }: { user: UserRow | null; onClose: (
             </Button>
           </div>
         </Field>
+        {user ? (
+          <Field group label={t('users.recovery', 'E-mail de recuperação')} hint={email ? undefined : t('users.recoveryHint', 'Só a própria pessoa cadastra, em Configurações → Conta.')}>
+            <div className="flex items-center justify-between gap-2 text-sm" data-testid="user-recovery">
+              <span className={email ? '' : 'text-muted'}>{email ?? t('users.noRecovery', 'não cadastrado')}</span>
+              {email ? (
+                <Button small variant="subtle" onClick={() => void removeEmail()}>
+                  {t('recovery.removeBtn', 'Remover e-mail')}
+                </Button>
+              ) : null}
+            </div>
+          </Field>
+        ) : null}
         <Field label={t('users.role', 'Papel')} hint={role !== 'EMPLOYEE' ? t('users.role2fa', 'Donos e Admins configuram a verificação em duas etapas no primeiro login.') : undefined}>
           <Select name="role" value={role} onChange={(e) => setRole(e.target.value as UserRow['role'])} disabled={!isOwner}>
             <option value="EMPLOYEE">{ROLE_LABEL.EMPLOYEE}</option>
@@ -127,7 +145,7 @@ export function Users() {
   return (
     <Page
       title={t('admin.navPeople', 'Pessoas')}
-      subtitle={t('users.subtitle', 'Só Donos e Admins criam contas. O login é por usuário e senha; nenhum e-mail é guardado.')}
+      subtitle={t('users.subtitle2', 'Só Donos e Admins criam contas. O login é por usuário e senha; o e-mail é opcional e serve só para recuperar a senha.')}
       actions={
         <Button onClick={() => setEditing('new')} data-testid="new-user">
           ＋ {t('users.new', 'Nova pessoa')}
@@ -170,6 +188,7 @@ export function Users() {
                   <td className="px-4 py-2 text-xs text-muted">
                     {u.mustChangePassword ? t('users.tempState', 'senha temporária') : t('users.active', 'ativa')}
                     {u.role !== 'EMPLOYEE' ? ` · 2FA ${u.totpEnabled ? '✓' : t('users.pending', 'pendente')}` : ''}
+                    {u.recoveryEmail ? '' : ` · ${t('users.noEmail', 'sem e-mail de recuperação')}`}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2 text-right">
                     {u.manageable && u.id !== me?.id ? (

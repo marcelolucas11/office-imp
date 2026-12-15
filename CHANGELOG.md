@@ -3,6 +3,27 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.20.0 — 15/12/2026 — Esqueci minha senha, e-mail de recuperação e olho na senha
+
+- **"Esqueci minha senha" na tela de login:** a pessoa informa o usuário (ou o e-mail de recuperação),
+  recebe um código de 6 dígitos por e-mail e cria a senha nova. Quem estava conectado com a senha antiga
+  é desconectado de todos os aparelhos, e chega um e-mail avisando da troca.
+- **E-mail de recuperação em Configurações → Conta:** cada pessoa cadastra o seu. Ele só passa a valer
+  depois de digitar o código que chegou nele, e para cadastrar, trocar ou remover é preciso a senha atual.
+- **Olho no fim de todo campo de senha** (login, troca de senha, configuração inicial, Configurações):
+  um clique mostra o que está escrito, outro esconde. Ao enviar, esconde sozinho.
+- **Segurança dos códigos:** gerados no servidor e enviados direto para o e-mail; nunca aparecem na tela,
+  nas respostas do servidor, no log nem no banco. Valem 10 minutos, uma vez só, morrem com 5 erros e só
+  funcionam no navegador que fez o pedido. A tela responde igual para contas que existem e que não
+  existem. Donos e Admins continuam precisando do app autenticador para entrar.
+- **Painel do ADM → Pessoas** mostra quem ainda não tem e-mail de recuperação e permite remover o de
+  alguém (o endereço aparece mascarado). Pedidos, trocas e falhas de envio entram na Auditoria.
+- **Muda para Admins:** só o **Dono** altera o SMTP agora, porque é por ele que saem os códigos.
+- **Muda no envio:** pela internet, o servidor só manda e-mail com conexão criptografada (TLS).
+- **Correção:** quem abria o link de convite da equipe sem estar logado caía na tela inicial depois do
+  login e precisava abrir o link de novo; agora segue direto para o escritório.
+- **Para funcionar:** configure o SMTP em Painel do ADM → Configurações e use "Testar envio".
+
 ## 1.19.0 — 12/12/2026 — Sons mais altos e 51 tipos de som
 
 - **Volume geral mais alto:** o volume que os avisos tinham na 1.18 agora é **25%** do "Volume geral dos

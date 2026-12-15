@@ -98,7 +98,22 @@ passa de 2 segundos. O áudio nunca passa pelo servidor.
 - Arquivos em `/data`: `meetings/` (áudios) e `uploads/` (imagens de pôsteres).
 - Senhas com Argon2id; tokens de sessão e de convite guardados com hash; senha de SMTP, credenciais
   e autorizações do Google criptografadas com AES-256-GCM (`APP_ENCRYPTION_KEY`).
-- Nenhum e-mail de usuário é armazenado.
+- E-mail de recuperação (opcional): criptografado com AES-256-GCM, mais um HMAC para achar a conta.
+- Códigos por e-mail (`email_codes`): só o HMAC do código e o hash do `requestId`, que fica no navegador
+  que fez o pedido. São apagados depois de 2 dias.
+
+## Recuperação de senha
+
+1. `POST /api/auth/forgot` responde sempre igual, com um `requestId`. Se a conta existe e tem e-mail
+   confirmado, o código sai depois da resposta, direto do processo da API para o SMTP (não passa pela
+   fila, para não ficar gravado no Redis).
+2. `POST /api/auth/reset` recebe `requestId`, código e senha nova. A tentativa é contada no banco antes
+   de comparar, então palpites em paralelo não passam de 5.
+3. Com o código certo: troca a senha, encerra as sessões, tira a pessoa do escritório, cancela os outros
+   códigos e avisa por e-mail. Não faz login: Donos e Admins ainda passam pelo 2FA.
+
+Limites: 5 pedidos por hora por conta digitada, 10 códigos por dia por conta e 20 pedidos a cada 15 min
+por IP. Isso dá no máximo 50 palpites por dia em 1 milhão de combinações.
 
 ## Atualização
 

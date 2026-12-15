@@ -19,13 +19,18 @@ Registro das decisões tomadas durante a construção: o que foi escolhido, o qu
 
 ## Decisões de produto
 
-- **Login sem e-mail.** Usuário e senha criados pela administração; 2FA por aplicativo (TOTP) para
-  Donos e Admins; recuperação só por redefinição de um Admin/Dono ou pelo comando `setup-owner` na VPS.
+- **Login por usuário, e-mail opcional.** Usuário e senha criados pela administração; 2FA por aplicativo
+  (TOTP) para Donos e Admins. Desde a 1.20.0 a pessoa pode confirmar um e-mail, usado só para "Esqueci
+  minha senha" (antes a regra era não guardar e-mail de ninguém). Só ela cadastra o próprio endereço: se
+  a administração pudesse, conseguiria tomar a conta. O painel mostra o endereço mascarado.
+- **SMTP só do Dono.** Quem controla a conta de envio lê os códigos de recuperação de todo mundo.
+- **Código em vez de link.** Não depende do endereço do servidor, funciona no app desktop e não é
+  "clicado" por antivírus que abrem links de e-mail.
 - **O link da equipe ativa o acesso.** O Admin atribui a pessoa ao escritório, mas a primeira entrada
   exige abrir o link de convite. Depois de ativado, o escritório aparece na lista da pessoa.
 - **Convites guardados com hash.** O link completo só é mostrado na criação.
-- **Destinatários das notas são uma lista do escritório**, sem vínculo com contas, para manter a regra
-  de não guardar e-mail de ninguém.
+- **Destinatários das notas são uma lista do escritório**, sem vínculo com contas nem com o e-mail de
+  recuperação delas.
 - **Gravação visível.** Todos na sala veem o indicador vermelho e ouvem um aviso; quem entra depois
   também. Só áudio.
 - **"Em call" = conectado em áudio e vídeo com pelo menos uma pessoa**, por proximidade ou em sala
