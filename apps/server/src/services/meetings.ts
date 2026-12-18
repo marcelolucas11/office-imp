@@ -211,26 +211,35 @@ export function registerMeetingJobs() {
       const problems: string[] = [];
       for (const t of tracks) {
         const file = path.join(config.meetingsDir, t.file);
+        if (t.deletedAt) {
+          problems.push(`O áudio de ${t.subjectName} já foi apagado (prazo de retenção).`);
+          continue;
+        }
         if (!(await waitForFile(file, process.env.NODE_ENV === 'test' ? 200 : 45000))) {
           problems.push(`Áudio de ${t.subjectName} não foi encontrado.`);
           continue;
         }
         try {
-          const segments = await transcriber.transcribeFile(file);
+          const notes: string[] = [];
+          const segments = await transcriber.transcribeFile(file, notes);
           speakers.push({ speaker: t.subjectName, offset: Math.max(0, (t.startedAt - m.start) / 1000), segments });
+          for (const n of notes) problems.push(`Áudio de ${t.subjectName}: ${n}`);
         } catch (e) {
-          problems.push(`Falha ao transcrever o áudio de ${t.subjectName}: ${(e as Error).message}`);
+          problems.push(`Falha ao transcrever o áudio de ${t.subjectName}: ${(e as Error).message}.`);
         }
       }
+      // nenhuma faixa transcrita: é falha (sem resumo e sem e-mail; o painel oferece tentar de novo)
+      const nothing = problems.length > 0 && speakers.length === 0;
       let body = interleave(speakers);
       if (problems.length) body += `${body ? '\n\n' : ''}> Observações: ${problems.join(' ')}`;
-      const summary = await summarize(body);
+      const summary = nothing ? null : await summarize(body);
       const transcript = formatNote(m, office.timezone, body, summary);
       let sentTo: string[] = [];
       let sentAt: number | null = null;
       let emailError: string | null = null;
       const recipients = settings.notesRecipients.filter((r) => /.+@.+\..+/.test(r));
-      if (!recipients.length) emailError = 'Nenhum destinatário configurado para as notas.';
+      if (nothing) emailError = 'Nada foi transcrito, então o e-mail não foi enviado. Use “Transcrever de novo” quando o Whisper estiver respondendo.';
+      else if (!recipients.length) emailError = 'Nenhum destinatário configurado para as notas. Cadastre em Painel do ADM → Escritórios → “Quem recebe as notas de reunião por e-mail” e use “Transcrever de novo”.';
       else {
         try {
           const day = new Intl.DateTimeFormat('pt-BR', { timeZone: office.timezone, dateStyle: 'short' }).format(new Date(m.start));
@@ -250,7 +259,11 @@ export function registerMeetingJobs() {
         .insert(schema.meetingNotes)
         .values({ meetingId, transcript, summary, sentTo, sentAt, emailError, createdAt: Date.now() })
         .onConflictDoUpdate({ target: schema.meetingNotes.meetingId, set: { transcript, summary, sentTo, sentAt, emailError } });
-      await db().update(schema.meetings).set({ status: 'done', error: problems.length && !speakers.length ? problems.join(' ') : null }).where(eq(schema.meetings.id, meetingId));
+      // nenhuma faixa transcrita: é falha (o painel mostra "falhou" e o botão de transcrever de novo)
+      await db()
+        .update(schema.meetings)
+        .set({ status: nothing ? 'failed' : 'done', error: nothing ? problems.join(' ') : null })
+        .where(eq(schema.meetings.id, meetingId));
     } catch (e) {
       await db().update(schema.meetings).set({ status: 'failed', error: (e as Error).message }).where(eq(schema.meetings.id, meetingId));
       throw e;
@@ -279,6 +292,32 @@ export function registerMeetingJobs() {
     await purgeEmailCodes();
     await purgeTelemetry().catch((e) => console.error('[limpeza] telemetria', e));
   });
+}
+
+/** Uma transcrição parada em "transcrevendo" há mais que isto travou (o servidor reiniciou no meio). */
+const STUCK_MS = 3 * 3600_000;
+
+/**
+ * Transcreve de novo uma reunião que já terminou, com os áudios guardados (ex.: depois de uma falha
+ * do Whisper ou de cadastrar quem recebe o e-mail). Manda o e-mail de novo.
+ */
+export async function retranscribeMeeting(meetingId: string): Promise<void> {
+  const [m] = await db().select().from(schema.meetings).where(eq(schema.meetings.id, meetingId));
+  if (!m) throw notFound('Reunião não encontrada.');
+  if (m.status === 'recording') throw badRequest('A gravação ainda está em andamento.');
+  if (m.status === 'processing' && Date.now() - (m.end ?? m.start) < STUCK_MS) throw conflict('Esta reunião já está sendo transcrita.');
+  const tracks = await db().select().from(schema.meetingTracks).where(eq(schema.meetingTracks.meetingId, meetingId));
+  const kept = tracks.filter((t) => !t.deletedAt);
+  let any = false;
+  for (const t of kept) {
+    if (await fs.stat(path.join(config.meetingsDir, t.file)).then((st) => st.size > 0, () => false)) {
+      any = true;
+      break;
+    }
+  }
+  if (!any) throw badRequest('Os áudios desta reunião não existem mais (prazo de retenção): não dá para transcrever de novo.');
+  await db().update(schema.meetings).set({ status: 'processing', error: null }).where(eq(schema.meetings.id, meetingId));
+  await enqueue('transcribe', { meetingId }, { attempts: 1 });
 }
 
 export async function deleteMeeting(meetingId: string): Promise<void> {

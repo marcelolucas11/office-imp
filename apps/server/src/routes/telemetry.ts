@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { FastifyInstance } from 'fastify';
-import { CLIENT_NET_KINDS, type ClientNetKind, type NetGroup, type NetSeverity } from '@office-imp/shared';
+import { CLIENT_NET_KINDS, type ClientNetKind, type NetGroup, type NetKind, type NetSeverity } from '@office-imp/shared';
 import { db, schema } from '../db';
 import { canEnterOffice, requireOfficeAdmin, requireSubject } from '../lib/auth';
 import { newId } from '../lib/crypto';
 import { forbidden } from '../lib/errors';
 import { parse, z } from '../lib/validate';
 import { getOffice } from '../services/offices';
-import { health, logNet, netCsv, netReport, type NetFilter } from '../services/telemetry';
+import { CSV_MAX_EVENTS, SLEEP_EXPLAINS, health, logNet, netCsv, netReport, sleepWindows, type NetFilter } from '../services/telemetry';
 
 const CLIENTS = ['mac', 'win', 'linux', 'web'] as const;
 const num = (max: number) => z.number().finite().min(0).max(max).nullable().optional();
@@ -61,9 +61,12 @@ export async function telemetryRoutes(app: FastifyInstance) {
     const now = Date.now();
     const okAt = (at: number) => at <= now + 60_000 && at >= now - 86400_000;
     const client = body.client ?? null;
+    // eventos guardados durante uma suspensão chegam depois de o app contar que dormiu: não são queda
+    const slept = body.events.some((e) => SLEEP_EXPLAINS.includes(e.kind as NetKind)) ? await sleepWindows(s.id, now) : [];
     let n = 0;
     for (const e of body.events) {
       if (!CLIENT_NET_KINDS.includes(e.kind as ClientNetKind) || !okAt(e.at)) continue;
+      if (SLEEP_EXPLAINS.includes(e.kind as NetKind) && slept.some((w) => e.at >= w.from && e.at <= w.to)) continue;
       // detalhes pequenos: nada de despejar objetos grandes no banco
       const detail = e.detail && JSON.stringify(e.detail).length <= 2000 ? e.detail : null;
       await logNet({
@@ -125,7 +128,7 @@ export async function telemetryRoutes(app: FastifyInstance) {
     requireOfficeAdmin(req, id, 'analytics.view');
     const q = req.query as Record<string, string | undefined>;
     const office = await getOffice(id).catch(() => null);
-    const r = await netReport(id, q.from, q.to, filterOf(q), office?.timezone);
+    const r = await netReport(id, q.from, q.to, filterOf(q), office?.timezone, CSV_MAX_EVENTS);
     const day = (t: number) => new Date(t).toISOString().slice(0, 10);
     reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="conexao-${day(r.from)}_${day(r.to)}.csv"`);
     return netCsv(r.events, office?.timezone ?? 'America/Sao_Paulo');

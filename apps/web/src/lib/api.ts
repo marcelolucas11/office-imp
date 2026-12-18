@@ -35,5 +35,9 @@ export const api = {
 };
 
 export function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  if (e instanceof Error) return e.message;
+  // falha de rede de XHR/WebSocket chega como evento (antes virava "[object ProgressEvent]" no registro)
+  if (typeof Event !== 'undefined' && e instanceof Event) return e.type === 'timeout' ? 'o servidor não respondeu a tempo' : 'erro de rede (sem conexão com o servidor)';
+  if (e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string') return (e as { message: string }).message;
+  return String(e);
 }

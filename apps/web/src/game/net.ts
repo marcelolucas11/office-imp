@@ -521,6 +521,15 @@ class OfficeNet {
       }
     }
     if (this.resuming !== r) return;
+    // o computador dormiu no meio da reconexão (o relógio do app ficou parado): não é queda de
+    // internet, é suspensão. Sai e entra de novo contando isso, em vez de registrar "perdeu a conexão".
+    if (Date.now() - this.lastTick >= SLEEP_GAP_MS && this.wanted && !this.paused) {
+      const lastServer = this.lastTick + (useGame.getState().timeOffset || 0);
+      this.lastTick = Date.now();
+      this.suspend('sleep_detected', lastServer);
+      window.setTimeout(() => this.resume(), 500);
+      return;
+    }
     this.resuming = null;
     telemetry.event('ws_weak', { durationMs: Date.now() - r.dropAt, reason: `A reconexão rápida não deu certo (${attempts} tentativa(s)${lastError ? `: ${lastError}` : ''}); entrando de novo`, detail: { attempts } });
     useGame.setState({ link: 'ok' });

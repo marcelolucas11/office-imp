@@ -13,6 +13,7 @@ export type ServerNetKind =
   | 'ws_resumed'
   | 'ws_lost'
   | 'ws_rejoin'
+  | 'sleep'
   | 'other_session'
   | 'server_start'
   | 'server_restart'
@@ -22,6 +23,8 @@ export type ServerNetKind =
   | 'dep_up'
   | 'overload'
   | 'overload_end'
+  | 'app_lag'
+  | 'app_lag_end'
   | 'mem_low'
   | 'mem_ok';
 
@@ -72,6 +75,7 @@ export const NET_KIND: Record<NetKind, NetKindInfo> = {
   ws_lost: { label: 'Não voltou a tempo: saiu do escritório', icon: '🚫', severity: 'error', group: 'office' },
   ws_rejoin: { label: 'Voltou entrando de novo no escritório', icon: '↩️', severity: 'info', group: 'office' },
   ws_weak: { label: 'O app perdeu a conexão com o escritório', icon: '📶', severity: 'warn', group: 'office' },
+  sleep: { label: 'O computador dormiu (tampa ou suspensão)', icon: '💤', severity: 'info', group: 'office' },
   other_session: { label: 'Abriu o escritório em outro lugar (a sessão anterior caiu)', icon: '🔁', severity: 'warn', group: 'office', drop: true },
   rtc_reconnecting: { label: 'Áudio e vídeo reconectando', icon: '🎧', severity: 'warn', group: 'av', drop: true },
   rtc_reconnected: { label: 'Áudio e vídeo voltaram', icon: '✅', severity: 'info', group: 'av' },
@@ -92,6 +96,8 @@ export const NET_KIND: Record<NetKind, NetKindInfo> = {
   dep_up: { label: 'Serviço interno voltou', icon: '🟢', severity: 'info', group: 'server' },
   overload: { label: 'VPS sobrecarregada', icon: '🔥', severity: 'warn', group: 'server' },
   overload_end: { label: 'VPS voltou ao normal', icon: '🧊', severity: 'info', group: 'server' },
+  app_lag: { label: 'App do servidor engasgou (VPS folgada)', icon: '🐌', severity: 'warn', group: 'server' },
+  app_lag_end: { label: 'App do servidor voltou ao normal', icon: '🧊', severity: 'info', group: 'server' },
   mem_low: { label: 'Pouca memória livre na VPS', icon: '🧠', severity: 'warn', group: 'server' },
   mem_ok: { label: 'Memória da VPS voltou ao normal', icon: '🧠', severity: 'info', group: 'server' },
 };
@@ -208,7 +214,20 @@ export interface HealthSample {
   swapMb: number | null;
   /** Atraso do processo do app (ms): acima de ~100 ms tudo no escritório fica lento. */
   lagMs: number | null;
+  /** Maior pausa única do app no intervalo (ms). */
+  maxLagMs?: number | null;
   rssMb: number | null;
+  /** Memória do JavaScript em uso (MB). */
+  heapMb?: number | null;
+  /** CPU usada pelo próprio app (% de um núcleo). Baixa com atraso alto = o app estava esperando algo. */
+  appCpuPct?: number | null;
+  /** Tempo parado em coleta de memória (GC) no intervalo, e a maior parada (ms). */
+  gcMs?: number | null;
+  gcMaxMs?: number | null;
+  /** % do tempo em que o container do app ficou esperando CPU, memória ou disco (Linux PSI, média de 10 s). */
+  psiCpu?: number | null;
+  psiMem?: number | null;
+  psiIo?: number | null;
   /** Tempo de resposta (ms); null = não respondeu. */
   livekitMs: number | null;
   dbMs: number | null;

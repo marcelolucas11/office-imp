@@ -91,7 +91,7 @@ interface Report {
   diagnosis: Diagnosis[];
   now: {
     latest: HealthSample | null;
-    open: { overloadSince: number | null; memLowSince: number | null; down: { dep: string; since: number; label: string }[] };
+    open: { overloadSince: number | null; overloadKind?: 'overload' | 'app_lag' | null; memLowSince: number | null; down: { dep: string; since: number; label: string }[] };
     version: string;
     uptimeS: number;
     hostUptimeS: number;
@@ -785,7 +785,11 @@ export function Network() {
               <p className="mt-3 rounded-lg border border-danger/50 bg-danger/10 px-3 py-2 text-xs text-red-200">
                 {[
                   ...data.now.open.down.map((d) => t('net.openDown', '{{l}} sem responder desde {{h}}', { l: d.label, h: clock.time(d.since) })),
-                  data.now.open.overloadSince ? t('net.openOverload', 'VPS sobrecarregada desde {{h}}', { h: clock.time(data.now.open.overloadSince) }) : '',
+                  data.now.open.overloadSince
+                    ? data.now.open.overloadKind === 'app_lag'
+                      ? t('net.openAppLag', 'App do servidor lento desde {{h}} (VPS folgada)', { h: clock.time(data.now.open.overloadSince) })
+                      : t('net.openOverload', 'VPS sobrecarregada desde {{h}}', { h: clock.time(data.now.open.overloadSince) })
+                    : '',
                   data.now.open.memLowSince ? t('net.openMem', 'Pouca memória desde {{h}}', { h: clock.time(data.now.open.memLowSince) }) : '',
                 ]
                   .filter(Boolean)

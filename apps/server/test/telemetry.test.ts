@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { NET_KIND, rtcSampleIsPoor, wsCloseLabel, type HealthSample, type NetKind } from '@office-imp/shared';
-import { diagnose, fmtDur, netCsv, type NetEventRow, type NetPersonRow } from '../src/services/telemetry';
+import { diagnose, fmtDur, lagCause, netCsv, overloadReason, type NetEventRow, type NetPersonRow } from '../src/services/telemetry';
 
 const ev = (kind: NetKind, at: number, subjectId: string | null, extra: Partial<NetEventRow> = {}): NetEventRow => ({
   id: `${kind}-${at}-${subjectId}`,
@@ -96,5 +96,27 @@ describe('formatos', () => {
     const csv = netCsv([ev('ws_drop', Date.UTC(2026, 11, 1, 15, 4, 5), 'ana', { reason: '=cmd', durationMs: 1500 })]);
     expect(csv).toContain("'=cmd");
     expect(csv).toContain('01/12/2026;12:04:05;ana');
+  });
+});
+
+describe('app do servidor engasgando com a VPS folgada', () => {
+  const base: HealthSample = { at: 0, cpuPct: 5, stealPct: 0, iowaitPct: 0.3, load1: 1.5, cpus: 8, memPct: 9, swapMb: 0, lagMs: 230, rssMb: 300, livekitMs: 2, dbMs: 1, redisMs: 1, online: 2, inCall: 0 };
+  it('aponta o motivo provável pelas medições do processo', () => {
+    expect(lagCause({ ...base, gcMs: 2500, gcMaxMs: 180, heapMb: 400, appCpuPct: 20 })).toMatch(/coleta de memória/);
+    expect(lagCause({ ...base, gcMs: 10, gcMaxMs: 3, appCpuPct: 95 })).toMatch(/próprio app ocupado/);
+    expect(lagCause({ ...base, gcMs: 10, gcMaxMs: 3, appCpuPct: 2, psiIo: 35 })).toMatch(/esperando o disco/);
+    expect(lagCause({ ...base, gcMs: 10, gcMaxMs: 3, appCpuPct: 2, psiIo: 0, psiMem: 0, psiCpu: 0 })).toMatch(/parado esperando algo fora dele/);
+    // amostras antigas, sem as medições novas
+    expect(lagCause(base)).toBeNull();
+    expect(overloadReason({ ...base, appCpuPct: 95 })).toBe('app travando 230 ms (o próprio app ocupado: 95% de um núcleo)');
+  });
+
+  it('o diagnóstico mostra os engasgos na hora cheia e na meia hora', () => {
+    const at = (h: number, m: number) => Date.UTC(2026, 11, 16, h + 3, m, 20);
+    const lags = [at(13, 0), at(19, 30), at(21, 30), at(22, 30), at(10, 17)].map((t) => ev('app_lag', t, null, { reason: 'app travando 230 ms' }));
+    const d = diagnose(lags, [], [], { drops: 0, wsDrops: 0, resumed: 0 });
+    const item = d.find((x) => x.title.includes('engasgou 5 vez'));
+    expect(item?.text).toMatch(/4 de 5 foram perto da hora cheia ou da meia hora/);
+    expect(item?.text).toMatch(/não é falta de plano/);
   });
 });

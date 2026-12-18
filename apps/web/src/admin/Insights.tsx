@@ -222,13 +222,31 @@ interface MeetingDetail {
   tracks: { id: string; subjectName: string; startedAt: number; available: boolean }[];
 }
 
-function MeetingModal({ id, onClose, onDeleted }: { id: string; onClose: () => void; onDeleted: () => void }) {
+function MeetingModal({ id, onClose, onDeleted, onChanged }: { id: string; onClose: () => void; onDeleted: () => void; onChanged: () => void }) {
   const s = useLoad(() => api.get<MeetingDetail>(`/api/meetings/${id}`), [id]);
   const d = s.data;
+  const processing = d?.meeting.status === 'processing';
+  // transcrevendo: confere sozinho a cada 10 s até ficar pronta
+  useEffect(() => {
+    if (!processing) return;
+    const timer = window.setInterval(() => s.reload(), 10_000);
+    return () => {
+      window.clearInterval(timer);
+      onChanged();
+    };
+  }, [processing]);
   const remove = async () => {
     if (!confirm(t('notes.deleteAsk', 'Excluir esta reunião, a transcrição e os áudios?'))) return;
     if (await act(() => api.del(`/api/meetings/${id}`), t('notes.deleted', 'Reunião excluída.'))) onDeleted();
   };
+  const retranscribe = async () => {
+    if (!confirm(t('notes.retranscribeAsk', 'Transcrever esta reunião de novo com os áudios guardados? A transcrição atual é substituída e o e-mail é enviado de novo.'))) return;
+    if (await act(() => api.post(`/api/meetings/${id}/retranscribe`), t('notes.retranscribing', 'Transcrevendo de novo… acompanhe por aqui.'))) {
+      s.reload();
+      onChanged();
+    }
+  };
+  const canRetry = Boolean(d && (d.meeting.status === 'done' || d.meeting.status === 'failed') && d.tracks.some((tr) => tr.available));
   return (
     <Modal
       title={d ? t('notes.detailTitle', '{{room}} — {{when}}', { room: d.meeting.areaName, when: fmtDate(d.meeting.start) }) : t('admin.navNotes', 'Notas de reunião')}
@@ -240,6 +258,11 @@ function MeetingModal({ id, onClose, onDeleted }: { id: string; onClose: () => v
             <Button variant="subtle" onClick={() => void remove()}>
               {t('app.delete', 'Excluir')}
             </Button>
+            {canRetry ? (
+              <Button variant="ghost" onClick={() => void retranscribe()}>
+                {t('notes.retranscribe', 'Transcrever de novo')}
+              </Button>
+            ) : null}
             {d.note ? (
               <a href={`/api/meetings/${id}/transcript`}>
                 <Button variant="ghost">{t('notes.download', 'Baixar transcrição (.md)')}</Button>
@@ -269,7 +292,7 @@ function MeetingModal({ id, onClose, onDeleted }: { id: string; onClose: () => v
                 {d.tracks.map((tr) => (
                   <div key={tr.id} className="flex items-center gap-3">
                     <span className="w-32 shrink-0 truncate text-xs">{tr.subjectName}</span>
-                    {tr.available ? <audio controls preload="none" src={`/api/meetings/${id}/audio/${tr.id}`} className="h-8 flex-1" /> : <span className="text-xs text-muted">{t('notes.audioGone', 'áudio apagado (prazo de retenção)')}</span>}
+                    {tr.available ? <audio controls preload="metadata" src={`/api/meetings/${id}/audio/${tr.id}`} className="h-8 flex-1" /> : <span className="text-xs text-muted">{t('notes.audioGone', 'áudio apagado (prazo de retenção)')}</span>}
                   </div>
                 ))}
               </div>
@@ -356,6 +379,7 @@ export function Notes() {
             setOpen(null);
             list.reload();
           }}
+          onChanged={() => list.reload()}
         />
       ) : null}
     </Page>
@@ -391,6 +415,7 @@ const ACTION_LABEL: Record<string, string> = {
   'server.update': 'Atualizou o servidor',
   'clients.force_update': 'Forçou a atualização dos apps',
   'meeting.delete': 'Excluiu uma reunião',
+  'meeting.retranscribe': 'Pediu para transcrever uma reunião de novo',
   'av.mute': 'Desligou o mic/câmera/tela de alguém para todos',
 };
 

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { PerformanceObserver, monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import {
   CLIENT_LABEL,
@@ -27,6 +27,8 @@ const warn = (e: unknown) => console.error('[telemetria] falha ao gravar', (e as
 
 /** Quanto tempo a telemetria fica guardada. */
 export const NET_RETENTION_DAYS = 30;
+/** O CSV leva todos os eventos do período (antes cortava nos 1000 mais recentes). */
+export const CSV_MAX_EVENTS = 20000;
 
 export interface NetEventInput {
   officeId?: string | null;
@@ -65,6 +67,64 @@ export function logNet(e: NetEventInput): Promise<void> {
     warn(err);
     return Promise.resolve();
   }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Computador dormindo não é queda
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * Avisos que uma suspensão explica. Quando o Windows (Modern Standby) ou o Mac dormem sem avisar o
+ * app, a internet some junto e o registro mostrava "Conexão caiu sem aviso", "Não voltou a tempo" e
+ * "O app perdeu a conexão" — como se fosse uma queda de rede. Ao acordar, o app conta que dormiu.
+ */
+export const SLEEP_EXPLAINS: NetKind[] = ['ws_drop', 'ws_lost', 'ws_weak', 'rtc_reconnecting', 'rtc_disconnected', 'net_offline', 'net_online'];
+/** A rede costuma cair um pouco antes do instante que o app consegue informar. */
+const SLEEP_LEAD_MS = 60_000;
+
+const SLEEP_REASON: Record<string, string> = {
+  lid: 'Tampa do notebook fechada',
+  sleep_idle: 'O computador dormiu por inatividade',
+  sleep: 'O computador entrou em suspensão',
+  sleep_detected: 'O computador dormiu (o app ficou parado e voltou sozinho)',
+  shutdown: 'O computador foi desligado',
+};
+
+/**
+ * A pessoa voltou contando que o computador dormiu em `at`: troca os avisos de queda desse intervalo
+ * por um registro só, "O computador dormiu", com quanto tempo durou.
+ */
+export async function explainSleep(o: { officeId: string; subjectId: string; subjectName: string; client: string | null; at: number; reason: string }): Promise<void> {
+  const now = Date.now();
+  if (!Number.isFinite(o.at) || o.at > now || o.at < now - 86400_000) return;
+  const d = db();
+  const rows = await d
+    .select({ id: schema.netEvents.id, kind: schema.netEvents.kind })
+    .from(schema.netEvents)
+    .where(and(eq(schema.netEvents.subjectId, o.subjectId), gte(schema.netEvents.at, o.at - SLEEP_LEAD_MS), lte(schema.netEvents.at, now), inArray(schema.netEvents.kind, SLEEP_EXPLAINS)));
+  const replaced: Record<string, number> = {};
+  for (const r of rows) replaced[r.kind] = (replaced[r.kind] ?? 0) + 1;
+  await logNet({
+    officeId: o.officeId,
+    subjectId: o.subjectId,
+    subjectName: o.subjectName,
+    client: o.client,
+    at: o.at,
+    kind: 'sleep',
+    durationMs: now - o.at,
+    reason: SLEEP_REASON[o.reason] ?? 'O computador dormiu',
+    detail: { reason: o.reason, ...(rows.length ? { replaced } : {}) },
+  });
+  if (rows.length) await d.delete(schema.netEvents).where(inArray(schema.netEvents.id, rows.map((r) => r.id))).catch(warn);
+}
+
+/** Intervalos em que a pessoa estava com o computador dormindo (últimas 24 h). */
+export async function sleepWindows(subjectId: string, now = Date.now()): Promise<{ from: number; to: number }[]> {
+  const rows = await db()
+    .select({ at: schema.netEvents.at, durationMs: schema.netEvents.durationMs })
+    .from(schema.netEvents)
+    .where(and(eq(schema.netEvents.subjectId, subjectId), eq(schema.netEvents.kind, 'sleep'), gte(schema.netEvents.at, now - 2 * 86400_000)));
+  return rows.map((r) => ({ from: r.at - SLEEP_LEAD_MS, to: r.at + (r.durationMs ?? 0) }));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -113,6 +173,17 @@ function readMem(): { memPct: number; swapMb: number } | null {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Linux PSI do container (cgroup v2): % do tempo em que alguma tarefa esperou o recurso (média de 10 s). */
+function readPsi(res: 'cpu' | 'memory' | 'io'): number | null {
+  try {
+    const line = fs.readFileSync(`/sys/fs/cgroup/${res}.pressure`, 'utf8').split('\n')[0];
+    const m = /avg10=([\d.]+)/.exec(line);
+    return m ? round1(Number(m[1])) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function timed(fn: () => Promise<unknown>, timeoutMs = 3000): Promise<number | null> {
   const t0 = performance.now();
   try {
@@ -151,10 +222,24 @@ class HealthMonitor {
   private coolStreak = 0;
   private memLowAt: number | null = null;
   private busy = false;
+  /** O incidente aberto é de CPU/CPU roubada (overload) ou só do app engasgando (app_lag). */
+  private overloadKind: 'overload' | 'app_lag' = 'overload';
+  private lastProc = { cpu: process.cpuUsage(), at: performance.now() };
+  private gc = { total: 0, max: 0 };
+  private gcObserver: PerformanceObserver | null = null;
 
   start() {
     if (this.timer) return;
     this.loop.enable();
+    try {
+      this.gcObserver = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          this.gc.total += e.duration;
+          this.gc.max = Math.max(this.gc.max, e.duration);
+        }
+      });
+      this.gcObserver.observe({ entryTypes: ['gc'] });
+    } catch {}
     this.timer = setInterval(() => void this.tick(), SAMPLE_MS);
     this.timer.unref();
     setTimeout(() => void this.tick(), 5000).unref();
@@ -164,6 +249,8 @@ class HealthMonitor {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.loop.disable();
+    this.gcObserver?.disconnect();
+    this.gcObserver = null;
   }
 
   /** Amostra agora (também usado nos testes). */
@@ -202,7 +289,17 @@ class HealthMonitor {
     this.lastCpu = cpu;
     const mem = readMem();
     const lagMs = this.loop.count ? round1(this.loop.percentile(99) / 1e6) : null;
+    const maxLagMs = this.loop.count ? round1(this.loop.max / 1e6) : null;
     this.loop.reset();
+    // CPU do próprio processo no intervalo: separa "o app estava ocupado" de "o app estava esperando"
+    const procCpu = process.cpuUsage(this.lastProc.cpu);
+    const nowPerf = performance.now();
+    const wallMs = nowPerf - this.lastProc.at;
+    const appCpuPct = wallMs > 0 ? round1(((procCpu.user + procCpu.system) / 1000 / wallMs) * 100) : null;
+    this.lastProc = { cpu: process.cpuUsage(), at: nowPerf };
+    const gcMs = Math.round(this.gc.total);
+    const gcMaxMs = round1(this.gc.max);
+    this.gc = { total: 0, max: 0 };
     const [livekitMs, dbMs, redisMs] = await Promise.all([pingLivekit(), timed(() => db().execute(sql`select 1`)), redisPing()]);
     let online = 0;
     let inCall = 0;
@@ -220,7 +317,15 @@ class HealthMonitor {
       memPct: mem?.memPct ?? null,
       swapMb: mem?.swapMb ?? null,
       lagMs,
+      maxLagMs,
       rssMb: Math.round(process.memoryUsage().rss / 1048576),
+      heapMb: Math.round(process.memoryUsage().heapUsed / 1048576),
+      appCpuPct,
+      gcMs,
+      gcMaxMs,
+      psiCpu: readPsi('cpu'),
+      psiMem: readPsi('memory'),
+      psiIo: readPsi('io'),
       livekitMs,
       dbMs,
       redisMs: redisMs === undefined ? null : redisMs,
@@ -262,14 +367,17 @@ class HealthMonitor {
     if (this.overloadAt === null && this.hotStreak >= 2) {
       this.overloadAt = s.at - SAMPLE_MS;
       this.overloadPeak = {};
-      await logNet({ at: this.overloadAt, kind: 'overload', reason: overloadReason(s), detail: pick(s) });
+      // CPU e CPU roubada normais: não é a VPS, é o processo do app que engasgou
+      const vpsHot = (s.cpuPct ?? 0) >= OVERLOAD.cpuPct || (s.stealPct ?? 0) >= OVERLOAD.stealPct;
+      this.overloadKind = vpsHot ? 'overload' : 'app_lag';
+      await logNet({ at: this.overloadAt, kind: this.overloadKind, reason: overloadReason(s), detail: pick(s) });
     }
     if (this.overloadAt !== null) {
       for (const k of ['cpuPct', 'stealPct', 'lagMs', 'load1'] as const) this.overloadPeak[k] = Math.max(this.overloadPeak[k] ?? 0, s[k] ?? 0);
       if (this.coolStreak >= 2) {
         const p = this.overloadPeak;
         await logNet({
-          kind: 'overload_end',
+          kind: this.overloadKind === 'app_lag' ? 'app_lag_end' : 'overload_end',
           durationMs: s.at - this.overloadAt,
           reason: `Pico: CPU ${p.cpuPct ?? 0}%, CPU roubada ${p.stealPct ?? 0}%, atraso do app ${p.lagMs ?? 0} ms`,
           detail: { peak: p },
@@ -296,6 +404,7 @@ class HealthMonitor {
       recent: this.recent,
       open: {
         overloadSince: this.overloadAt,
+        overloadKind: this.overloadAt === null ? null : this.overloadKind,
         memLowSince: this.memLowAt,
         down: [...this.depDownAt.entries()].map(([dep, since]) => ({ dep, since, label: DEP_LABEL[dep] })),
       },
@@ -303,16 +412,49 @@ class HealthMonitor {
   }
 }
 
-function overloadReason(s: HealthSample): string {
+export function overloadReason(s: HealthSample): string {
   const parts: string[] = [];
   if ((s.cpuPct ?? 0) >= OVERLOAD.cpuPct) parts.push(`CPU em ${s.cpuPct}%`);
   if ((s.stealPct ?? 0) >= OVERLOAD.stealPct) parts.push(`${s.stealPct}% da CPU roubada pelo provedor (Contabo)`);
-  if ((s.lagMs ?? 0) >= OVERLOAD.lagMs) parts.push(`app travando ${s.lagMs} ms`);
+  if ((s.lagMs ?? 0) >= OVERLOAD.lagMs) {
+    const cause = lagCause(s);
+    parts.push(`app travando ${s.lagMs} ms${cause ? ` (${cause})` : ''}`);
+  }
   return parts.join(', ') || 'sobrecarga';
 }
 
+/** O provável motivo de o app engasgar, pelas medições do próprio processo. */
+export function lagCause(s: HealthSample): string | null {
+  if ((s.gcMaxMs ?? 0) >= 100 || (s.gcMs ?? 0) >= 2000) return `coleta de memória do Node: ${s.gcMs} ms parado, pico de ${s.gcMaxMs} ms, ${s.heapMb ?? '?'} MB em uso`;
+  if ((s.appCpuPct ?? 0) >= 70) return `o próprio app ocupado: ${s.appCpuPct}% de um núcleo`;
+  if ((s.psiIo ?? 0) >= 10) return `esperando o disco: ${s.psiIo}% do tempo`;
+  if ((s.psiMem ?? 0) >= 10) return `esperando memória do container: ${s.psiMem}% do tempo`;
+  if ((s.psiCpu ?? 0) >= 10) return `esperando CPU: ${s.psiCpu}% do tempo`;
+  if (s.appCpuPct !== undefined && s.appCpuPct !== null) return `o app usou só ${s.appCpuPct}% de um núcleo: estava parado esperando algo fora dele`;
+  return null;
+}
+
 function pick(s: HealthSample) {
-  return { cpuPct: s.cpuPct, stealPct: s.stealPct, iowaitPct: s.iowaitPct, load1: s.load1, memPct: s.memPct, swapMb: s.swapMb, lagMs: s.lagMs, online: s.online, inCall: s.inCall };
+  return {
+    cpuPct: s.cpuPct,
+    stealPct: s.stealPct,
+    iowaitPct: s.iowaitPct,
+    load1: s.load1,
+    memPct: s.memPct,
+    swapMb: s.swapMb,
+    lagMs: s.lagMs,
+    maxLagMs: s.maxLagMs ?? null,
+    appCpuPct: s.appCpuPct ?? null,
+    gcMs: s.gcMs ?? null,
+    gcMaxMs: s.gcMaxMs ?? null,
+    heapMb: s.heapMb ?? null,
+    rssMb: s.rssMb,
+    psiCpu: s.psiCpu ?? null,
+    psiMem: s.psiMem ?? null,
+    psiIo: s.psiIo ?? null,
+    online: s.online,
+    inCall: s.inCall,
+  };
 }
 
 export const health = new HealthMonitor();
@@ -510,7 +652,7 @@ function toRow(r: typeof schema.netEvents.$inferSelect): NetEventRow {
     subjectName: r.subjectName,
     client: r.client,
     durationMs: r.durationMs,
-    reason: r.reason,
+    reason: r.reason ? r.reason.replace(/\[object (Progress)?Event\]/g, 'erro de rede (sem conexão com o servidor)') : r.reason,
     detail: r.detail,
     global: r.officeId === null,
   };
@@ -596,12 +738,16 @@ const avgOf = (v: (number | null)[]) => {
   return x.length ? round1(x.reduce((a, b) => a + b, 0) / x.length) : null;
 };
 
-export async function netReport(officeId: string, fromQ?: string, toQ?: string, filter: NetFilter = {}, tz = 'America/Sao_Paulo') {
+/** Quantos eventos o painel mostra (o CSV leva todos, até o limite da consulta). */
+const PANEL_EVENTS = 1000;
+const MAX_EVENTS = 20000;
+
+export async function netReport(officeId: string, fromQ?: string, toQ?: string, filter: NetFilter = {}, tz = 'America/Sao_Paulo', maxEvents = PANEL_EVENTS) {
   const { from, to } = parseRange(fromQ, toQ);
   const d = db();
   const inRange = and(gte(schema.netEvents.at, from), lte(schema.netEvents.at, to));
   const ofOffice = or(eq(schema.netEvents.officeId, officeId), isNull(schema.netEvents.officeId));
-  const all = (await d.select().from(schema.netEvents).where(and(inRange, ofOffice)).orderBy(desc(schema.netEvents.at)).limit(20000)).map(toRow);
+  const all = (await d.select().from(schema.netEvents).where(and(inRange, ofOffice)).orderBy(desc(schema.netEvents.at)).limit(MAX_EVENTS)).map(toRow);
 
   const samples = await d
     .select()
@@ -740,7 +886,7 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
     autoRecoverPct: wsDrops ? round1((100 * resumed.length) / wsDrops) : null,
     avgDownMs: downs.length ? Math.round(downs.reduce((a, b) => a + b, 0) / downs.length) : null,
     avDrops: all.filter((e) => (e.kind === 'rtc_reconnecting' || e.kind === 'rtc_disconnected' || e.kind === 'rtc_connect_fail') && !isAreaSwitch(e)).length,
-    serverIncidents: serverDown.length + all.filter((e) => e.kind === 'dep_down' || e.kind === 'overload' || e.kind === 'mem_low').length,
+    serverIncidents: serverDown.length + all.filter((e) => e.kind === 'dep_down' || e.kind === 'overload' || e.kind === 'app_lag' || e.kind === 'mem_low').length,
     serverDowntimeMs: serverDown.reduce((n, e) => n + (e.durationMs ?? 0), 0),
     cpuP95: pctile(cpu, 95),
     stealP95: pctile(steal, 95),
@@ -758,7 +904,7 @@ export async function netReport(officeId: string, fromQ?: string, toQ?: string, 
   if (filter.subjectId) events = events.filter((e) => e.subjectId === filter.subjectId);
   if (filter.dropsOnly) events = events.filter((e) => isDrop(e));
   const totalEvents = events.length;
-  events = events.slice(0, 1000);
+  events = events.slice(0, maxEvents);
 
   return {
     from,
@@ -865,6 +1011,24 @@ export function diagnose(all: NetEventRow[], people: NetPersonRow[], healthRows:
   const lag95 = pctile(lag, 95) ?? 0;
   if (lag95 >= 150) {
     out.push({ level: 'warn', where: 'app', title: `O app do servidor está travando (atraso de ${round1(lag95)} ms)`, text: 'Movimento, chat e reconexões ficam lentos. Normalmente acompanha CPU alta ou CPU roubada.' });
+  }
+  // o app engasgou com a VPS folgada: em que horários (algo agendado na máquina aparece no :00 e :30)
+  const lags = all.filter((e) => e.kind === 'app_lag' || (e.kind === 'overload' && /app travando/.test(e.reason ?? '') && !/CPU em|roubada/.test(e.reason ?? '')));
+  if (lags.length >= 3) {
+    const minuteOf = (at: number) => Number(new Intl.DateTimeFormat('pt-BR', { timeZone: tz, minute: 'numeric' }).format(new Date(at)));
+    const onTheHour = lags.filter((e) => {
+      const m = minuteOf(e.at);
+      return m <= 1 || m >= 59 || (m >= 29 && m <= 31);
+    }).length;
+    const clock = onTheHour / lags.length >= 0.4;
+    out.push({
+      level: 'info',
+      where: 'app',
+      title: `O app do servidor engasgou ${lags.length} vez(es) com a VPS folgada`,
+      text: `Pausas de 0,2 a 0,5 s no processo do escritório, com CPU e memória da VPS sobrando (não é falta de plano). A voz não passa por esse processo; o que sente é o movimento dos bonecos.${
+        clock ? ` ${onTheHour} de ${lags.length} foram perto da hora cheia ou da meia hora: procure algo agendado na VPS nesses minutos (backup ou tarefa do CRM no Easypanel, cron).` : ''
+      } O motivo provável de cada um aparece no registro.`,
+    });
   }
   const memMax = mem.length ? Math.max(...mem) : 0;
   if (memMax >= 92) {

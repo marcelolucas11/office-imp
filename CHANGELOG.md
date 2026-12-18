@@ -3,6 +3,47 @@
 As versões seguem `MAJOR.MINOR.PATCH`. Cada versão publicada tem os instaladores e as notas em
 [Releases](https://github.com/marcelolucas11/office-imp/releases).
 
+## 1.21.0 — 18/12/2026 — Notas de reunião funcionando, áudio com barra de tempo e registro de quedas mais honesto
+
+**Notas de reunião (o "fetch failed")**
+- **Causa:** cada faixa ia inteira num pedido só ao Whisper. Numa reunião de 40 min ele leva mais de 5 min
+  para responder, e o `fetch` do Node desiste aos 5 min com "fetch failed" — mesmo com prazo maior. O Whisper
+  continuava trabalhando no pedido abandonado e as faixas seguintes esperavam atrás dele e estouravam também.
+  Por isso as notas falhavam sempre, para todos.
+- **Agora a faixa vai em trechos curtos, só com as falas.** Uma passada do ffmpeg acha onde há voz; o
+  silêncio de quem estava calado fica de fora (numa reunião de 40 min, cada pessoa fala uma fração disso) e
+  cada pedido leva no máximo 2 min de áudio. As falas voltam para o horário certo da reunião.
+- **Se o Whisper cair ou estiver reiniciando, espera ele voltar e tenta de novo** (até 3 vezes por trecho).
+  Um trecho que falhar não derruba a faixa inteira: a nota sai com o resto e avisa quantos trechos faltaram.
+- **Erro em palavras:** no lugar de "fetch failed", a nota diz o que houve ("o container whisper está
+  desligado ou carregando o modelo", "o Whisper fechou a conexão no meio", "não terminou a tempo").
+- **Botão "Transcrever de novo"** em Painel do ADM → Notas de reunião, para reuniões que falharam ou para
+  mandar o e-mail depois de cadastrar quem recebe. Usa os áudios guardados (dentro do prazo de retenção).
+- **Reunião sem nada transcrito aparece como "falhou"** (antes ficava "pronta" com só o erro) e não manda
+  e-mail com a falha.
+- **Áudio de cada pessoa com duração e barra para pular:** o servidor passou a entregar o arquivo em
+  pedaços, como os players pedem. Antes aparecia "0:00 / 0:00" e não dava para ir a outro ponto.
+- **Sistema → Serviços** mostra se o Whisper está **respondendo** de verdade (antes só dizia "ativo" porque
+  estava configurado).
+- O aviso de "nenhum destinatário" diz onde cadastrar: Painel do ADM → Escritórios → "Quem recebe as notas
+  de reunião por e-mail".
+- Frases que o Whisper inventa em trecho sem fala ("Legendas pela comunidade Amara.org", "Inscreva-se no
+  canal") saem da transcrição.
+
+**Conexão e quedas**
+- **Computador dormindo não conta mais como queda.** No Windows com Modern Standby, o sistema dorme sem
+  avisar o app; a internet some junto e o registro mostrava "Conexão caiu sem aviso", "Não voltou a tempo" e
+  "O app perdeu a conexão" 8 a 65 min depois (no export de 08 a 18/12, 10 dos 14 "não voltou" desde a 1.20 eram
+  isso). Agora, ao acordar, o app conta que dormiu e esses avisos viram um registro só, **"O computador
+  dormiu"**, com quanto tempo durou. Os avisos guardados no computador e mandados depois também.
+- **"VPS sobrecarregada" só quando é a VPS.** As pausas do app com CPU em 4–15%, sem CPU roubada e com
+  memória sobrando agora aparecem como **"App do servidor engasgou (VPS folgada)"**, com o motivo provável
+  medido no próprio processo (coleta de memória, app ocupado, espera por disco/memória/CPU do container). O
+  diagnóstico avisa quando elas se concentram na hora cheia e na meia hora (algo agendado na VPS).
+- **O CSV leva o período inteiro.** Antes cortava nos 1000 eventos mais recentes (o arquivo dizia 18/11 a
+  18/12, mas começava em 08/12).
+- **"[object ProgressEvent]" virou "erro de rede (sem conexão com o servidor)"**, também nos registros antigos.
+
 ## 1.20.0 — 15/12/2026 — Esqueci minha senha, e-mail de recuperação e olho na senha
 
 - **"Esqueci minha senha" na tela de login:** a pessoa informa o usuário (ou o e-mail de recuperação),
