@@ -29,7 +29,7 @@ de cada pessoa. Tudo aparece em **Painel do ADM → Conexão e quedas** e fica g
 | **Quedas ao longo do tempo** | Por hora (até 3 dias) ou por dia, separadas em conexão do escritório, áudio e vídeo, internet da pessoa e servidor. |
 | **Saúde da VPS** | CPU, CPU roubada e memória (%); atraso do app e tempo de resposta do LiveKit (ms). Faixas vermelhas = o LiveKit não respondeu. |
 | **Por pessoa** | Quedas (escritório/áudio-vídeo/sem internet), quantas voltaram sozinhas, tempo fora, ping, perda ao receber e enviar, áudio picotado, % do tempo com call ruim, UDP/TCP/relay e app. Clique numa pessoa para filtrar o registro. |
-| **Registro de eventos** | Data, hora, pessoa, o que aconteceu, motivo, duração e app. Filtros por tipo, gravidade e "só quedas"; **Exportar CSV**. |
+| **Registro de eventos** | Data, hora, pessoa, o que aconteceu, motivo, duração e app. Filtros por tipo, gravidade e "só quedas"; **Exportar CSV** (o painel mostra os 1000 mais recentes; o CSV leva o período inteiro). |
 
 ### Eventos registrados
 
@@ -37,7 +37,14 @@ de cada pessoa. Tudo aparece em **Painel do ADM → Conexão e quedas** e fica g
   reconectou sozinho (quanto tempo levou), não voltou em 45 s, voltou entrando de novo, abriu em outro
   lugar, servidor iniciado/reiniciado (atualização)/caiu (erro no app, falta de memória ou VPS reiniciada,
   com quanto tempo ficou fora), atualização pedida, LiveKit/banco/Redis parou e voltou, VPS sobrecarregada
-  (CPU ≥ 90%, CPU roubada ≥ 20% ou app travando ≥ 200 ms por 1 min) e pouca memória.
+  (CPU ≥ 90% ou CPU roubada ≥ 20% por 1 min), **app do servidor engasgou** (pausas ≥ 200 ms por 1 min com a
+  VPS folgada; o motivo provável vem junto: coleta de memória do Node, o próprio app ocupado, espera por
+  disco, memória ou CPU do container) e pouca memória.
+- **Computador dormiu** (tampa fechada, suspensão, desligou ou o app ficou parado e voltou sozinho): quando a
+  pessoa volta, os avisos de queda daquele intervalo ("caiu sem aviso", "não voltou a tempo", "perdeu a
+  conexão", "sem internet", "áudio e vídeo reconectando") viram um registro só, com quanto tempo durou. No
+  Windows com Modern Standby o sistema nem sempre avisa o app antes de dormir; o app percebe pelo relógio
+  parado ao acordar.
 - **App de cada pessoa:** áudio e vídeo reconectando/voltaram/caíram (com o motivo do LiveKit), não
   conseguiu conectar, demorou para conectar, qualidade ruim na call (perda ≥ 5%, picote ≥ 5%, ping ≥ 400 ms
   ou oscilação ≥ 60 ms por 1 min) e quando voltou ao normal, rede sem UDP, computador sem internet e quando

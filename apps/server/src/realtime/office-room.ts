@@ -72,7 +72,7 @@ import { audit } from '../lib/audit';
 import { lkRoomName, muteInLkRoom, removeFromLkRoom, type RemoteMuteKind } from '../services/livekit';
 import { hub } from './hub';
 import { Tracker, applySleepReport } from './tracker';
-import { logNet } from '../services/telemetry';
+import { explainSleep, logNet } from '../services/telemetry';
 
 interface Runtime {
   state: PlayerState;
@@ -268,6 +268,10 @@ export class OfficeRoom extends Room {
     const slept = options?.slept;
     if (slept && CLIENT_END_REASONS.has(slept.reason) && slept.reason !== 'left' && slept.reason !== 'closed') {
       await applySleepReport(this.officeId, subject.id, Number(slept.at), slept.reason).catch((e) => console.error('[sala] relato de suspensão', e));
+      // no registro de Conexão e quedas, os avisos de queda desse intervalo viram "o computador dormiu"
+      void explainSleep({ officeId: this.officeId, subjectId: subject.id, subjectName: subject.name, client: clientKind, at: Number(slept.at), reason: slept.reason }).catch((e) =>
+        console.error('[sala] registro de suspensão', e),
+      );
     }
     let pos: { x: number; y: number } | null = null;
     // o raio é do escritório (definido pela administração), igual para todos

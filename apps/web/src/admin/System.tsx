@@ -12,6 +12,7 @@ interface SettingsData {
   smtp: { host: string; port: number; secure: boolean; user: string; pass: string; from: string } | null;
   google: { configured: boolean; clientId: string; fromEnv: boolean; redirectUri: string };
   whisperConfigured: boolean;
+  whisperResponding?: boolean;
   summaryConfigured: boolean;
   isOwner: boolean;
 }
@@ -135,9 +136,16 @@ export function Settings() {
             <Card className="space-y-2 text-sm">
               <h2 className="font-semibold">{t('sys.services', 'Serviços do servidor')}</h2>
               <p className="flex items-center gap-2">
-                <Badge color={s.data.whisperConfigured ? 'green' : 'red'}>{s.data.whisperConfigured ? t('sys.on', 'ativo') : t('sys.off', 'desligado')}</Badge>
+                <Badge color={!s.data.whisperConfigured ? 'red' : s.data.whisperResponding ? 'green' : 'gold'}>
+                  {!s.data.whisperConfigured ? t('sys.off', 'desligado') : s.data.whisperResponding ? t('sys.responding', 'respondendo') : t('sys.notResponding', 'sem resposta')}
+                </Badge>
                 {t('sys.whisper', 'Transcrição local (Whisper)')}
               </p>
+              {s.data.whisperConfigured && s.data.whisperResponding === false ? (
+                <p className="text-xs text-warn">
+                  {t('sys.whisperDown', 'O Whisper não respondeu agora. Se acabou de atualizar, ele pode estar carregando o modelo (alguns minutos). Se continuar assim, na VPS: cd /opt/office-imp && docker compose ps whisper && docker compose logs --tail 50 whisper')}
+                </p>
+              ) : null}
               <p className="flex items-center gap-2">
                 <Badge color={s.data.summaryConfigured ? 'green' : 'gray'}>{s.data.summaryConfigured ? t('sys.on', 'ativo') : t('sys.optional', 'opcional')}</Badge>
                 {t('sys.summary', 'Resumo automático por IA (variável SUMMARY_LLM_URL no .env; sem ela, o e-mail leva só a transcrição)')}

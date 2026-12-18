@@ -14,7 +14,8 @@ import { getGlobalSettings, getGoogle, getSmtp, setGlobalSettings, setGoogle, se
 import { parse, z } from '../lib/validate';
 import { hub } from '../realtime/hub';
 import { analyticsCsv, officeAnalytics, personStats } from '../services/analytics';
-import { deleteMeeting } from '../services/meetings';
+import { deleteMeeting, retranscribeMeeting } from '../services/meetings';
+import { whisperReady } from '../services/transcribe';
 import { compareVersions, latestRelease, triggerServerUpdate, updaterAvailable, updaterStatus } from '../services/updates';
 
 export async function adminRoutes(app: FastifyInstance) {
@@ -80,6 +81,8 @@ export async function adminRoutes(app: FastifyInstance) {
       smtp: smtp ? { ...smtp, pass: smtp.pass ? '********' : '' } : null,
       google: { configured: Boolean(google || (config.google.clientId && config.google.clientSecret)), clientId: google?.clientId ?? config.google.clientId, fromEnv: !google && Boolean(config.google.clientId), redirectUri: `${config.publicUrl}/api/calendar/callback` },
       whisperConfigured: Boolean(config.whisperUrl),
+      /** O Whisper respondeu agora (e não só está configurado). */
+      whisperResponding: config.whisperUrl ? await whisperReady() : false,
       summaryConfigured: Boolean(config.summary.url),
       isOwner: u.role === 'OWNER',
     };
@@ -222,8 +225,28 @@ export async function adminRoutes(app: FastifyInstance) {
       .where(and(eq(schema.meetingTracks.id, trackId), eq(schema.meetingTracks.meetingId, m.id)));
     const file = t ? path.join(config.meetingsDir, t.file) : '';
     if (!t || t.deletedAt || !file.startsWith(config.meetingsDir) || !fs.existsSync(file)) throw notFound('Áudio indisponível (pode ter passado do prazo de retenção).');
-    reply.header('content-type', 'audio/ogg').header('content-length', fs.statSync(file).size).header('content-disposition', `inline; filename="${t.subjectName.replace(/[^A-Za-z0-9]+/g, '-')}.ogg"`);
+    const size = fs.statSync(file).size;
+    reply
+      .header('content-type', 'audio/ogg')
+      .header('accept-ranges', 'bytes')
+      .header('cache-control', 'private, no-store')
+      .header('content-disposition', `inline; filename="${t.subjectName.replace(/[^A-Za-z0-9]+/g, '-')}.ogg"`);
+    // pedaços do arquivo: sem isso o player não mostra a duração nem deixa pular para outro ponto
+    const range = byteRange(req.headers.range, size);
+    if (range === 'invalid') return reply.code(416).header('content-range', `bytes */${size}`).send();
+    if (range) {
+      reply.code(206).header('content-range', `bytes ${range.start}-${range.end}/${size}`).header('content-length', range.end - range.start + 1);
+      return reply.send(fs.createReadStream(file, range));
+    }
+    reply.header('content-length', size);
     return reply.send(fs.createReadStream(file));
+  });
+
+  app.post('/api/meetings/:meetingId/retranscribe', async (req) => {
+    const { m, u } = await meetingFor(req);
+    await retranscribeMeeting(m.id);
+    await audit(u, 'meeting.retranscribe', { officeId: m.officeId, target: m.id });
+    return { ok: true };
   });
 
   app.delete('/api/meetings/:meetingId', async (req) => {
@@ -233,4 +256,26 @@ export async function adminRoutes(app: FastifyInstance) {
     await audit(u, 'meeting.delete', { officeId: m.officeId, target: m.id });
     return { ok: true };
   });
+}
+
+/** Cabeçalho Range de um pedido (só um pedaço por vez, que é o que os players usam). */
+export function byteRange(header: string | string[] | undefined, size: number): { start: number; end: number } | 'invalid' | null {
+  const h = Array.isArray(header) ? header[0] : header;
+  if (!h) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(h.trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  let start: number;
+  let end: number;
+  if (!m[1]) {
+    // "bytes=-500": os últimos 500 bytes
+    const n = Number(m[2]);
+    if (n === 0) return 'invalid';
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= size || end < start) return 'invalid';
+  return { start, end };
 }

@@ -664,12 +664,22 @@ test('queda rápida de conexão: volta sozinho sem sair do escritório nem da ca
   await online(owner);
   const id = await myId(owner);
   await owner.evaluate(() => ((window as any).__dropMark = 1));
+  // a marca "reconectando" pode durar menos que um intervalo da checagem: guarda se ela apareceu
+  await emp.evaluate((pid) => {
+    const w = window as any;
+    w.__sawWeak = false;
+    w.__unsubWeak?.();
+    w.__unsubWeak = w.__oi.game.subscribe((s: any) => {
+      if (s.players[pid]?.weak) w.__sawWeak = true;
+    });
+  }, id);
   // derruba a conexão do escritório sem aviso (como uma piscada no Wi-Fi)
   await owner.evaluate(() => (window as any).__oi.net.room.connection.close(4100));
   await expect(owner.getByTestId('link-weak')).toBeVisible();
   await expect(owner.locator('[data-testid=office][data-phase=online]')).toBeVisible();
   // os outros continuam vendo a pessoa, marcada como reconectando
-  await expect.poll(() => game(emp, `g.players['${id}']?.weak === true`)).toBe(true);
+  await expect.poll(() => emp.evaluate(() => (window as any).__sawWeak === true)).toBe(true);
+  await emp.evaluate(() => (window as any).__unsubWeak?.());
   // volta sozinho para a mesma sessão, sem recarregar a página
   await expect(owner.getByTestId('link-weak')).toBeHidden({ timeout: 30_000 });
   await expect.poll(() => game(emp, `g.players['${id}']?.weak === false`)).toBe(true);

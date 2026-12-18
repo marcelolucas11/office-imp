@@ -705,9 +705,45 @@ describe('tempo real', () => {
     expect((await admin.http.get(`/api/offices/${officeId}/meetings?q=criativos`)).json).toHaveLength(1);
     expect((await admin.http.get(`/api/offices/${officeId}/meetings?q=inexistente`)).json).toHaveLength(0);
     expect((await admin.http.get(`/api/meetings/${st.json.meetingId}/audio/${detail.tracks[0].id}`)).text).toBe('audio-falso');
+    // o player pede pedaços do arquivo (para mostrar a duração e pular para outro ponto)
+    const part = await fetch(`${srv.url}/api/meetings/${st.json.meetingId}/audio/${detail.tracks[0].id}`, { headers: { cookie: admin.http.cookie, range: 'bytes=6-' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 6-10/11');
+    expect(await part.text()).toBe('falso');
+    expect((await fetch(`${srv.url}/api/meetings/${st.json.meetingId}/audio/${detail.tracks[0].id}`, { headers: { cookie: admin.http.cookie, range: 'bytes=99-' } })).status).toBe(416);
     expect((await admin.http.get(`/api/meetings/${st.json.meetingId}/transcript`)).text).toContain('## Transcrição');
     expect((await ana.http.get(`/api/meetings/${st.json.meetingId}`)).status).toBe(403);
     expect(fs.existsSync(dir)).toBe(true);
+
+    // o Whisper falhou em todas as faixas: a reunião fica "falhou" (e não "pronta"), com o motivo
+    const working = transcriber.transcribeFile;
+    transcriber.transcribeFile = async () => {
+      throw new Error('o serviço de transcrição (Whisper) não está aceitando conexões');
+    };
+    expect((await ana.http.post(`/api/meetings/${st.json.meetingId}/retranscribe`)).status).toBe(403);
+    expect((await admin.http.post(`/api/meetings/${st.json.meetingId}/retranscribe`)).status).toBe(200);
+    for (let i = 0; i < 40; i++) {
+      detail = (await admin.http.get(`/api/meetings/${st.json.meetingId}`)).json;
+      if (detail.meeting.status !== 'processing') break;
+      await sleep(100);
+    }
+    expect(detail.meeting.status).toBe('failed');
+    expect(detail.note.emailError).toContain('Nada foi transcrito');
+    expect(detail.meeting.error).toContain('Falha ao transcrever o áudio de Ana: o serviço de transcrição (Whisper) não está aceitando conexões');
+    // Whisper de volta: "Transcrever de novo" refaz a nota e manda o e-mail outra vez
+    transcriber.transcribeFile = working;
+    expect((await admin.http.post(`/api/meetings/${st.json.meetingId}/retranscribe`)).status).toBe(200);
+    for (let i = 0; i < 40; i++) {
+      detail = (await admin.http.get(`/api/meetings/${st.json.meetingId}`)).json;
+      if (detail.meeting.status === 'done') break;
+      await sleep(100);
+    }
+    expect(detail.meeting.status).toBe('done');
+    expect(detail.meeting.error).toBeNull();
+    expect(detail.note.transcript).toContain('Ana: Vamos fechar');
+    expect(detail.note.transcript).not.toContain('Falha ao transcrever');
+    // a tentativa que falhou não mandou e-mail; a que deu certo, sim
+    expect(testOutbox).toHaveLength(2);
   });
 
   it('analytics: horas online, status e chamadas por pessoa (inclui admins)', async () => {
@@ -794,6 +830,18 @@ describe('tempo real', () => {
     const fixed = s1.sessions[s1.sessions.length - 2];
     expect(fixed.endReason).toBe('sleep_idle');
     expect(fixed.end).toBe(Math.max(fixed.start, sleptAt));
+    // no registro de Conexão e quedas não aparece como queda: vira "o computador dormiu"
+    const net = (await admin.http.get(`/api/offices/${officeId}/net`)).json;
+    const mine = net.events.filter((e: any) => e.subjectId === admin.id && e.at >= sleptAt - 1000);
+    expect(mine.some((e: any) => e.kind === 'ws_drop')).toBe(false);
+    const slept = mine.find((e: any) => e.kind === 'sleep');
+    expect(slept).toMatchObject({ severity: 'info', reason: 'O computador dormiu por inatividade' });
+    expect(slept.detail.replaced.ws_drop).toBeGreaterThanOrEqual(1);
+    // aviso do app guardado durante a suspensão e mandado depois também não entra como queda
+    await admin.http.post('/api/telemetry', { officeId, client: 'win', events: [{ kind: 'rtc_reconnecting', at: sleptAt + 20, reason: 'A mídia parou' }, { kind: 'rtc_poor', at: sleptAt + 20 }] });
+    const after = (await admin.http.get(`/api/offices/${officeId}/net`)).json.events.filter((e: any) => e.subjectId === admin.id && e.at >= sleptAt - 1000);
+    expect(after.some((e: any) => e.kind === 'rtc_reconnecting')).toBe(false);
+    expect(after.some((e: any) => e.kind === 'rtc_poor')).toBe(true);
     // motivo inventado pelo cliente é ignorado
     adm.send('bye', { reason: 'kicked' });
     await adm.leave();
